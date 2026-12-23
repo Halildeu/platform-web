@@ -108,20 +108,21 @@ const EndpointAdminAppProviders: React.FC<{ children: React.ReactNode }> = ({ ch
 
   // The API cache is not keyed by user or tenant. When either changes, drop it
   // together with requests still in flight, so nothing read as the previous
-  // identity can be shown to — or acted on by — the next one.
+  // identity can be shown to — or acted on by — the next one. The pages start
+  // over only after that: a query hook keeps the last data it has rendered.
   const sessionKey = useSessionKey();
-  const cachedFor = React.useRef(sessionKey);
+  const [cachedFor, setCachedFor] = React.useState(sessionKey);
   React.useLayoutEffect(() => {
-    if (cachedFor.current === sessionKey) return;
-    cachedFor.current = sessionKey;
+    if (cachedFor === sessionKey) return;
     storeRef.current?.dispatch(endpointAdminApi.util.resetApiState());
-  }, [sessionKey]);
+    setCachedFor(sessionKey);
+  }, [cachedFor, sessionKey]);
 
   return (
     <ReduxProvider store={storeRef.current} context={endpointAdminReduxContext}>
       <QueryClientProvider client={effectiveQueryClient}>
         {/* Open dialogs, typed text and streams of the previous identity go too. */}
-        <React.Fragment key={sessionKey}>{children}</React.Fragment>
+        <React.Fragment key={cachedFor}>{children}</React.Fragment>
       </QueryClientProvider>
     </ReduxProvider>
   );
