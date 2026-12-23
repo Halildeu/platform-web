@@ -33,6 +33,19 @@ const DICT_TR = {
   'endpointAdmin.command.updateStage.ACTIVATION_FAILED': 'Etkinleştirme başarısız oldu',
   'endpointAdmin.command.updateStage.ROLLED_BACK': 'Geri alındı — önceki sürüme dönüldü',
   'endpointAdmin.command.updateStage.FAILED_STAGE': 'İndirme/doğrulama aşamasında düştü',
+  // platform-web #922 S3 — policy-change approvals.
+  'endpointAdmin.policyApproval.loading': 'Onay talepleri yükleniyor…',
+  'endpointAdmin.policyApproval.blocked.identity': 'Oturum kimliği doğrulanamadı; karar verilemez.',
+  'endpointAdmin.policyApproval.blocked.closed': 'Bu talep artık karar beklemiyor.',
+  'endpointAdmin.policyApproval.error.rejectedInput': 'Sunucu isteği geçersiz buldu.',
+  'endpointAdmin.policyApproval.error.forbidden':
+    'İzin verilmedi: kendi talebinize karar veremezsiniz veya yönetim yetkiniz yok.',
+  'endpointAdmin.policyApproval.error.notFound': 'Onay talebi bulunamadı.',
+  'endpointAdmin.policyApproval.error.conflict':
+    'Bu talep artık karar beklemiyor (kapanmış veya süresi dolmuş olabilir).',
+  'endpointAdmin.policyApproval.error.generic': 'Karar kaydedilemedi.',
+  'endpointAdmin.policyApproval.proposeUnavailable':
+    'Bu ekrandan talep oluşturma henüz kullanılamıyor: onaylayıcı seçimi tanımlanmadı.',
   'endpointAdmin.commandApproval.title': 'Bekleyen Komut Onayları',
   'endpointAdmin.commandApproval.subtitle':
     'Çift onay gerektiren uç birim komutları. Bir komutu gönderen kişi kendi komutunu onaylayamaz.',
@@ -1850,6 +1863,21 @@ const DICT_EN: Record<keyof typeof DICT_TR, string> = {
   'endpointAdmin.command.updateStage.ACTIVATION_FAILED': 'Activation failed',
   'endpointAdmin.command.updateStage.ROLLED_BACK': 'Rolled back to the previous version',
   'endpointAdmin.command.updateStage.FAILED_STAGE': 'Failed during download/verification',
+  // platform-web #922 S3 — policy-change approvals.
+  'endpointAdmin.policyApproval.loading': 'Loading approval requests…',
+  'endpointAdmin.policyApproval.blocked.identity':
+    'Your session identity could not be verified; decisions are disabled.',
+  'endpointAdmin.policyApproval.blocked.closed':
+    'This request is no longer waiting for a decision.',
+  'endpointAdmin.policyApproval.error.rejectedInput': 'The server rejected the request as invalid.',
+  'endpointAdmin.policyApproval.error.forbidden':
+    'Not allowed: you cannot decide on your own request, or you lack manage permission.',
+  'endpointAdmin.policyApproval.error.notFound': 'Approval request not found.',
+  'endpointAdmin.policyApproval.error.conflict':
+    'This request is no longer waiting for a decision (closed or expired).',
+  'endpointAdmin.policyApproval.error.generic': 'Could not record the decision.',
+  'endpointAdmin.policyApproval.proposeUnavailable':
+    'Creating a request from this page is not available yet: approver selection is not defined.',
   'endpointAdmin.commandApproval.title': 'Pending Command Approvals',
   'endpointAdmin.commandApproval.subtitle':
     'Endpoint commands that require dual control. Whoever raised a command cannot approve it.',

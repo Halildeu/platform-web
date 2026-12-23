@@ -1,71 +1,31 @@
 import React from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-// WEB-014D perf follow-up: deep imports — see ApprovalInboxPage.tsx
-// rationale.
-import {
-  ApprovalRequestForm,
-  type ApprovalRequestDraft,
-} from '@mfe/design-system/components/approval-request-form';
-import type { ApprovalActor } from '@mfe/design-system/types/approval';
-import { useEndpointPolicyApprovals } from '../../app/services/useEndpointPolicyApprovals';
-
-const CURRENT_USER: ApprovalActor = {
-  id: 'current-user',
-  name: 'Mock Proposer',
-  role: 'Engineer',
-};
-
-const CANDIDATE_APPROVERS: ApprovalActor[] = [
-  { id: 'reviewer-1', name: 'Reviewer One', role: 'Maintainer' },
-  { id: 'reviewer-2', name: 'Reviewer Two', role: 'Senior Reviewer' },
-  { id: 'reviewer-3', name: 'Reviewer Three', role: 'Senior Reviewer' },
-];
-
-const REQUEST_TYPES = [{ value: 'policy_change', label: 'Policy degisikligi' }];
+import { useNavigate } from 'react-router-dom';
+import { useEndpointAdminI18n } from '../../i18n';
 
 /**
- * Proposer form for opening a new policy-change approval request. Bound
- * to a specific policy via the route param. Backend wiring (real before
- * snapshot from the API) lands in PR-5; pilot uses an empty before/after
- * placeholder so the diff panel renders even without server state.
+ * Proposer entry point for a policy-change approval request.
+ *
+ * Not available yet (platform-web #922 S3): the pilot form offered hard-coded
+ * reviewers and stored the request in the browser, where the backend-driven
+ * inbox can never see it. Who may be picked as an approver is not defined, so
+ * the page says so instead of accepting a request that goes nowhere.
  */
 export const ApprovalProposeForm: React.FC = () => {
-  const { policyId } = useParams<{ policyId: string }>();
   const navigate = useNavigate();
-  const { propose } = useEndpointPolicyApprovals();
-
-  if (!policyId) {
-    return <div className="p-6">Policy id eksik.</div>;
-  }
-
-  const handleSubmit = async (draft: ApprovalRequestDraft) => {
-    const request = propose({
-      policyId,
-      title: draft.title,
-      reason: draft.reason,
-      proposer: CURRENT_USER,
-      approvers: draft.approvers,
-      changeKind: 'update',
-      riskTier: 'medium',
-      evidenceRefs: draft.evidenceRefs,
-      deadline: draft.deadline,
-    });
-    navigate(`../../../approvals/${request.id}`);
-  };
-
+  const { t } = useEndpointAdminI18n();
   return (
-    <div className="p-6 max-w-3xl">
+    <div className="p-6 max-w-3xl" data-testid="policy-approval-propose-unavailable">
       <h1 className="mb-4 text-2xl font-semibold">Yeni policy onay talebi</h1>
       <p className="mb-6 text-sm text-text-secondary">
-        Policy: <span className="font-mono">{policyId}</span>
+        {t('endpointAdmin.policyApproval.proposeUnavailable')}
       </p>
-      <ApprovalRequestForm
-        candidates={CANDIDATE_APPROVERS}
-        proposer={CURRENT_USER}
-        requestTypes={REQUEST_TYPES}
-        onSubmit={handleSubmit}
-        onCancel={() => navigate(-1)}
-      />
+      <button
+        type="button"
+        className="rounded-lg border border-border-subtle px-3 py-1.5 text-sm"
+        onClick={() => navigate(-1)}
+      >
+        {t('endpointAdmin.modal.cancel')}
+      </button>
     </div>
   );
 };

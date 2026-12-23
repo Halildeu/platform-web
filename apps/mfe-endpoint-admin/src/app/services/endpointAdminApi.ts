@@ -12,6 +12,10 @@ import {
   useEndpointAdminSelector,
   useEndpointAdminStore,
 } from './redux-context';
+import type {
+  DecidePolicyApprovalArgs,
+  PolicyChangeApproval,
+} from '../../entities/endpoint-policy-approval/types';
 import type { EndpointAgentServiceStatus } from '../../entities/endpoint-agent-status/types';
 import type {
   DeviceLifecycleArgs,
@@ -424,6 +428,13 @@ const createApi = buildCreateApi(
   }),
 );
 
+/** The backend omits null lists; the approval components require arrays. */
+const normalizePolicyApproval = (dto: PolicyChangeApproval): PolicyChangeApproval => ({
+  ...dto,
+  currentApprovers: dto.currentApprovers ?? [],
+  history: dto.history ?? [],
+});
+
 export const endpointAdminApi = createApi({
   reducerPath: 'endpointAdminApi',
   baseQuery: rawBaseQuery,
@@ -456,11 +467,47 @@ export const endpointAdminApi = createApi({
     'EndpointSoftwareBundle',
     'EndpointMaintenanceToken',
     'EndpointDisplayPolicy',
+    'EndpointPolicyApproval',
   ] as const,
   endpoints: (builder) => ({
     getAgentStatus: builder.query<EndpointAgentServiceStatus, void>({
       query: () => ({ url: '/endpoint-agents/status', method: 'GET' }),
       providesTags: ['AgentStatus'],
+    }),
+    /**
+     * platform-web #922 S3 — policy-change approvals.
+     *   gateway /api/v1/endpoint-admin/policy-approvals
+     *   → service /api/v1/admin/policy-approvals
+     *   GET: VIEWER; decisions: MANAGER.
+     *
+     *  - 400 → `actor.id` is not the authenticated subject, or reason missing
+     *  - 403 → proposer deciding on their own request, or no MANAGE
+     *  - 409 → request already closed or expired
+     */
+    listPolicyApprovals: builder.query<PolicyChangeApproval[], void>({
+      query: () => ({ url: '/endpoint-admin/policy-approvals', method: 'GET' }),
+      transformResponse: (response: PolicyChangeApproval[]) =>
+        response.map(normalizePolicyApproval),
+      providesTags: [{ type: 'EndpointPolicyApproval' as const, id: 'LIST' }],
+    }),
+    getPolicyApproval: builder.query<PolicyChangeApproval, string>({
+      query: (id) => ({
+        url: `/endpoint-admin/policy-approvals/${encodeURIComponent(id)}`,
+        method: 'GET',
+      }),
+      transformResponse: normalizePolicyApproval,
+      providesTags: (_res, _err, id) => [{ type: 'EndpointPolicyApproval' as const, id }],
+    }),
+    decidePolicyApproval: builder.mutation<PolicyChangeApproval, DecidePolicyApprovalArgs>({
+      query: ({ id, decision, ...body }) => ({
+        url: `/endpoint-admin/policy-approvals/${encodeURIComponent(id)}/${decision}`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: (_res, _err, { id }) => [
+        { type: 'EndpointPolicyApproval' as const, id },
+        { type: 'EndpointPolicyApproval' as const, id: 'LIST' },
+      ],
     }),
     /**
      * Backend: `AdminEndpointDeviceController.listDevices` —
@@ -2128,6 +2175,9 @@ export const endpointAdminApi = createApi({
 });
 
 export const {
+  useListPolicyApprovalsQuery,
+  useGetPolicyApprovalQuery,
+  useDecidePolicyApprovalMutation,
   useGetAgentStatusQuery,
   useListEndpointDevicesQuery,
   useGetEndpointDeviceQuery,

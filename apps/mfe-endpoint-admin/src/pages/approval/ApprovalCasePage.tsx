@@ -1,47 +1,57 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 // WEB-014D perf follow-up: deep imports — see ApprovalInboxPage.tsx
 // rationale.
 import { ApprovalCaseView } from '@mfe/design-system/components/approval-case-view';
 import { DecisionRecordPanel } from '@mfe/design-system/components/decision-record-panel';
-import type { ApprovalActor } from '@mfe/design-system/types/approval';
+import { useGetPolicyApprovalQuery } from '../../app/services/endpointAdminApi';
+import { usePolicyApprovalDecisions } from '../../app/services/usePolicyApprovalDecisions';
+import { useEndpointAdminI18n } from '../../i18n';
 import {
-  useEndpointPolicyApprovals,
-  buildEndpointPolicyEligibilityResolver,
-} from '../../app/services/useEndpointPolicyApprovals';
-import { useEndpointAdminPermissions } from '../../app/services/useEndpointAdminPermissions';
-
-const CURRENT_USER: ApprovalActor = {
-  id: 'current-user',
-  name: 'Mock Maintainer',
-  role: 'Maintainer',
-};
-
-const DELEGATE_POOL: ApprovalActor[] = [
-  { id: 'reviewer-2', name: 'Reviewer Two', role: 'Senior Reviewer' },
-  { id: 'reviewer-3', name: 'Reviewer Three', role: 'Senior Reviewer' },
-];
+  CapabilityState,
+  classifyCapabilityError,
+  httpStatusOf,
+  RESOURCE_DETAIL_POLICY,
+} from '../../widgets/capability-state';
 
 /**
  * Decision-maker detail surface for a single policy approval request.
  * Composes `ApprovalCaseView` (header + reason + diff + history + sticky
  * action footer) with `DecisionRecordPanel` (immutable audit record).
- * The diff panel is fed from domain extras (before/after JSON snapshots).
+ * The diff panel is fed from the before/after JSON snapshots.
+ *
+ * Delegate and attest are not offered: there is no source of real delegate
+ * candidates, and the backend records an attestation without approving.
  */
 export const ApprovalCasePage: React.FC = () => {
   const { requestId } = useParams<{ requestId: string }>();
   const navigate = useNavigate();
-  const { getById, extras, approve, reject, delegate, requestChanges, attest } =
-    useEndpointPolicyApprovals();
-  const { can } = useEndpointAdminPermissions();
+  const { t } = useEndpointAdminI18n();
+  const {
+    data: request,
+    error: loadError,
+    isLoading,
+    refetch,
+  } = useGetPolicyApprovalQuery(requestId ?? '', { skip: !requestId });
+  const { currentUser, getEligibilityReasons, decide, busy, error } = usePolicyApprovalDecisions();
 
-  const request = requestId ? getById(requestId) : undefined;
-  const extrasRecord = requestId ? extras[requestId] : undefined;
+  if (isLoading) {
+    return (
+      <p className="p-6 text-sm text-text-secondary">{t('endpointAdmin.policyApproval.loading')}</p>
+    );
+  }
 
-  const resolver = useMemo(
-    () => buildEndpointPolicyEligibilityResolver({ can, extrasById: extras }),
-    [can, extras],
-  );
+  if (!request && loadError && httpStatusOf(loadError) !== 404) {
+    return (
+      <div className="p-6">
+        <CapabilityState
+          kind={classifyCapabilityError(loadError, RESOURCE_DETAIL_POLICY)}
+          onRetry={refetch}
+          testId="policy-approval-state"
+        />
+      </div>
+    );
+  }
 
   if (!request) {
     return (
@@ -60,29 +70,38 @@ export const ApprovalCasePage: React.FC = () => {
 
   return (
     <div className="grid grid-cols-1 gap-6 p-6 lg:grid-cols-[1fr_400px]">
-      <ApprovalCaseView
-        request={request}
-        currentUser={CURRENT_USER}
-        getEligibilityReasons={resolver}
-        delegateCandidates={DELEGATE_POOL}
-        diff={
-          extrasRecord && (extrasRecord.before || extrasRecord.after)
-            ? {
-                before: extrasRecord.before,
-                after: extrasRecord.after,
-                beforeLabel: 'Onceki policy',
-                afterLabel: 'Onerilen policy',
-              }
-            : undefined
-        }
-        onApprove={(payload) => approve(request.id, CURRENT_USER, payload.reason)}
-        onReject={(payload) => reject(request.id, CURRENT_USER, payload.reason)}
-        onRequestChanges={(payload) => requestChanges(request.id, CURRENT_USER, payload.reason)}
-        onDelegate={(payload) =>
-          delegate(request.id, CURRENT_USER, payload.delegateTo, payload.reason)
-        }
-        onAttest={(payload) => attest(request.id, CURRENT_USER, payload.attestation)}
-      />
+      <div>
+        {error && (
+          <p
+            role="alert"
+            className="mb-4 text-sm text-state-danger-text"
+            data-testid="policy-approval-error"
+          >
+            {error}
+          </p>
+        )}
+        <ApprovalCaseView
+          request={request}
+          currentUser={currentUser}
+          getEligibilityReasons={getEligibilityReasons}
+          busy={busy}
+          diff={
+            request.before || request.after
+              ? {
+                  before: request.before,
+                  after: request.after,
+                  beforeLabel: 'Onceki policy',
+                  afterLabel: 'Onerilen policy',
+                }
+              : undefined
+          }
+          onApprove={({ reason }) => decide([{ id: request.id, decision: 'approve', reason }])}
+          onReject={({ reason }) => decide([{ id: request.id, decision: 'reject', reason }])}
+          onRequestChanges={({ reason }) =>
+            decide([{ id: request.id, decision: 'request-changes', reason }])
+          }
+        />
+      </div>
       <aside className="lg:sticky lg:top-4 lg:self-start">
         <DecisionRecordPanel
           history={request.history}
