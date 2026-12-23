@@ -196,8 +196,7 @@ export const CatalogItemDrawer: React.FC<CatalogItemDrawerProps> = ({
     if (saveDisabled) return;
     // What was rendered does not count here: a changed session or permission may
     // not have been announced yet, and the request would carry the new token.
-    const sameTarget = mode.kind === 'new' || form.catalogItemId === mode.catalogItemId;
-    if (!sameTarget || !readManageGate() || readSessionKey() !== openedFor) {
+    if (!readManageGate() || readSessionKey() !== openedFor) {
       setSubmitError(t('endpointAdmin.catalog.error.forbidden'));
       recheckSession();
       return;
