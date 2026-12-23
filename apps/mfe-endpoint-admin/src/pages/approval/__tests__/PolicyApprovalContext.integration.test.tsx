@@ -436,6 +436,18 @@ describe('B-03 — inbox decisions carry a real reason and a true result', () =>
     await press(button('Hizli onayla'));
     expect(sent()).toEqual(['a/approve']);
   });
+
+  it('two clicks before the page can re-render send one decision', async () => {
+    net.on(LIST, () => [200, rows('a')]);
+    await open('/approvals');
+    const approve = button('Hizli onayla')()!;
+    act(() => {
+      approve.click();
+      approve.click();
+    });
+    await flush();
+    expect(sent()).toEqual(['a/approve']);
+  });
 });
 
 /**
