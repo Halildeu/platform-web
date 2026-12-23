@@ -119,7 +119,10 @@ const EndpointAdminAppProviders: React.FC<{ children: React.ReactNode }> = ({ ch
 
   return (
     <ReduxProvider store={storeRef.current} context={endpointAdminReduxContext}>
-      <QueryClientProvider client={effectiveQueryClient}>{children}</QueryClientProvider>
+      <QueryClientProvider client={effectiveQueryClient}>
+        {/* Open dialogs, typed text and streams of the previous identity go too. */}
+        <React.Fragment key={sessionKey}>{children}</React.Fragment>
+      </QueryClientProvider>
     </ReduxProvider>
   );
 };

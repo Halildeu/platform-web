@@ -4,6 +4,8 @@
 
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { Provider } from 'react-redux';
+import { configureStore } from '@reduxjs/toolkit';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -27,6 +29,7 @@ vi.mock('../../../app/services/useCurrentApprovalActor', () => ({
 vi.mock('../../compliance-policies/useManageGate', () => ({ useManageGate: () => h.canManage }));
 vi.mock('../../../i18n', () => ({ useEndpointAdminI18n: () => ({ t: (k: string) => k }) }));
 
+import { endpointAdminReduxContext } from '../../../app/services/redux-context';
 import { ApprovalCasePage } from '../ApprovalCasePage';
 import { ApprovalInboxPage } from '../ApprovalInboxPage';
 import { ApprovalProposeForm } from '../ApprovalProposeForm';
@@ -49,13 +52,18 @@ const request = {
 
 function renderAt(path: string) {
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route path="approvals" element={<ApprovalInboxPage />} />
-        <Route path="approvals/:requestId" element={<ApprovalCasePage />} />
-        <Route path="policies/:policyId/approval/new" element={<ApprovalProposeForm />} />
-      </Routes>
-    </MemoryRouter>,
+    <Provider
+      store={configureStore({ reducer: () => ({}) })}
+      context={endpointAdminReduxContext as never}
+    >
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="approvals" element={<ApprovalInboxPage />} />
+          <Route path="approvals/:requestId" element={<ApprovalCasePage />} />
+          <Route path="policies/:policyId/approval/new" element={<ApprovalProposeForm />} />
+        </Routes>
+      </MemoryRouter>
+    </Provider>,
   );
 }
 

@@ -47,11 +47,11 @@ const ApprovalCase: React.FC<{ requestId: string }> = ({ requestId }) => {
   } = useGetPolicyApprovalQuery(requestId, { skip: !requestId, refetchOnMountOrArgChange: true });
   // The addressed request or nothing — not the last one that loaded, nor one
   // whose reload is running or was refused.
-  const request =
+  const loaded =
     !isFetching && !loadError && currentData?.id === requestId ? currentData : undefined;
-  const { currentUser, getEligibilityReasons, decide, busy, outcome } = usePolicyApprovalDecisions(
-    (id) => (request?.id === id ? request : undefined),
-  );
+  const { requests, currentUser, getEligibilityReasons, decide, busy, outcome } =
+    usePolicyApprovalDecisions(loaded && [loaded], Boolean(loaded));
+  const request = requests?.[0];
 
   if (isFetching) {
     return (

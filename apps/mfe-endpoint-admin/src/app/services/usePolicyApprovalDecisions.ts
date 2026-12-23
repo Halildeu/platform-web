@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { ApprovalActor } from '@mfe/design-system/types/approval';
+import type { ApprovalActor, ApprovalRequestStatus } from '@mfe/design-system/types/approval';
 import type {
   DecidePolicyApprovalArgs,
   PolicyChangeApproval,
@@ -10,7 +10,8 @@ import { useManageGate } from '../../pages/compliance-policies/useManageGate';
 import { useDecidePolicyApprovalMutation } from './endpointAdminApi';
 import { readManageGate } from './manage-gate';
 import { buildEndpointPolicyEligibilityResolver } from './policyApprovalEligibility';
-import { readSessionKey } from './session-context';
+import { useEndpointAdminStore } from './redux-context';
+import { readSessionKey, recheckSession, useSessionKey } from './session-context';
 import { useCurrentApprovalActor } from './useCurrentApprovalActor';
 
 const UNRESOLVED_USER: ApprovalActor = { id: '', name: '' };
@@ -35,21 +36,45 @@ export interface DecisionIssue {
 }
 
 /**
+ * Requests this session closed, per store: the server confirmed the decision
+ * and never reopens a closed request, so a list or record that still says
+ * "open" was read before it. `request-changes` leaves a request open.
+ */
+const closedByStore = new WeakMap<object, Map<string, ApprovalRequestStatus>>();
+const CLOSED_BY: Partial<Record<PolicyDecision['decision'], ApprovalRequestStatus>> = {
+  approve: 'approved',
+  reject: 'rejected',
+};
+
+/**
  * Real actor + backend decisions shared by the approval inbox and case page.
  *
- * `findRequest` returns a request only while the page can vouch for it (loaded,
- * not failed, matching id). Target, session, permission and eligibility are
+ * `requests` holds what the page can vouch for (loaded, not failed, matching
+ * id); `settled` is false while that is being reloaded, and nothing new starts.
+ * The returned `requests` include the decisions already confirmed here. Target, session, permission and eligibility are
  * compared again for each request right before it is sent; what the buttons
  * looked like when the decision was opened does not count.
  */
 export function usePolicyApprovalDecisions(
-  findRequest: (id: string) => PolicyChangeApproval | undefined,
+  loaded: PolicyChangeApproval[] | undefined,
+  settled: boolean,
 ) {
   const { t } = useEndpointAdminI18n();
   const actor = useCurrentApprovalActor();
   const canManage = useManageGate();
   const [mutate] = useDecidePolicyApprovalMutation();
-  const [openedFor] = useState(readSessionKey);
+  const sessionKey = useSessionKey();
+  const [openedFor] = useState(sessionKey);
+  const store = useEndpointAdminStore();
+  let closed = closedByStore.get(store);
+  if (!closed) closedByStore.set(store, (closed = new Map()));
+  const closedKey = (id: string) => `${openedFor} ${id}`;
+  const requests = loaded?.map((request) => {
+    const status = closed.get(closedKey(request.id));
+    const open = request.status === 'pending' || request.status === 'in_review';
+    return status && open ? { ...request, status } : request;
+  });
+  const findRequest = (id: string) => requests?.find((request) => request.id === id);
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
   const [outcome, setOutcome] = useState<{ total: number; issues: DecisionIssue[] }>({
@@ -63,9 +88,9 @@ export function usePolicyApprovalDecisions(
     [canManage, actorResolved, t],
   );
 
-  const latest = useRef({ actor, findRequest });
+  const latest = useRef({ actor, findRequest, settled });
   useLayoutEffect(() => {
-    latest.current = { actor, findRequest };
+    latest.current = { actor, findRequest, settled };
   });
 
   const text = (kind: string) => t(`endpointAdmin.policyApproval.error.${kind}`);
@@ -74,7 +99,11 @@ export function usePolicyApprovalDecisions(
   const refusal = ({ id, decision, reason }: PolicyDecision): string | null => {
     const now = latest.current;
     const request = now.findRequest(id);
-    if (!now.actor || !request || readSessionKey() !== openedFor) return text('changed');
+    if (readSessionKey() !== openedFor) {
+      recheckSession();
+      return text('changed');
+    }
+    if (!now.actor || !request) return text('changed');
     const reasons = buildEndpointPolicyEligibilityResolver({
       canManage: readManageGate(),
       actorResolved: true,
@@ -91,7 +120,7 @@ export function usePolicyApprovalDecisions(
    * are rows the user selected but that were never eligible.
    */
   const decide = async (decisions: PolicyDecision[], skipped: DecisionIssue[] = []) => {
-    if (running.current) return;
+    if (running.current || !latest.current.settled) return;
     running.current = true;
     setBusy(true);
     const issues = [...skipped];
@@ -112,6 +141,8 @@ export function usePolicyApprovalDecisions(
       }
       try {
         await mutate({ ...args, actor: latest.current.actor! }).unwrap();
+        const status = CLOSED_BY[decision];
+        if (status) closed.set(closedKey(id), status);
       } catch (err: unknown) {
         const message = text(ERROR_KIND[readErrorStatus(err) ?? 0] ?? 'generic');
         const detail = readErrorDetail(err);
@@ -126,6 +157,7 @@ export function usePolicyApprovalDecisions(
   return {
     currentUser: actor ?? UNRESOLVED_USER,
     getEligibilityReasons,
+    requests,
     decide,
     busy,
     outcome,

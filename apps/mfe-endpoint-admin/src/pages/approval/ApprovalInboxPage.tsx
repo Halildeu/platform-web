@@ -47,12 +47,27 @@ interface PendingRejection {
 const Inbox: React.FC = () => {
   const navigate = useNavigate();
   const { t } = useEndpointAdminI18n();
-  const { currentData, error: loadError, isLoading, refetch } = useListPolicyApprovalsQuery();
-  const data = loadError ? undefined : currentData;
+  const {
+    currentData,
+    error: loadError,
+    isLoading,
+    isFetching,
+    refetch,
+  } = useListPolicyApprovalsQuery();
+  const {
+    requests: data,
+    currentUser,
+    getEligibilityReasons,
+    decide,
+    busy,
+    outcome,
+  } = usePolicyApprovalDecisions(loadError ? undefined : currentData, !isFetching && !loadError);
   const find = (id: string) => data?.find((request) => request.id === id);
-  const { currentUser, getEligibilityReasons, decide, busy, outcome } =
-    usePolicyApprovalDecisions(find);
   const [rejection, setRejection] = React.useState<PendingRejection | null>(null);
+  // The rows it was opened for are gone; it must not come back with later ones.
+  React.useEffect(() => {
+    if (loadError) setRejection(null);
+  }, [loadError]);
 
   const skippedOf = ({ blockedReasons }: ApprovalInboxBulkPayload): DecisionIssue[] =>
     blockedReasons.map(({ id, reasons }) => ({
@@ -112,6 +127,8 @@ const Inbox: React.FC = () => {
             else setRejection({ ids: payload.eligibleIds, skipped });
           }}
           emptyMessage="Bekleyen policy onayı yok."
+          // Old rows stay readable during a reload, but are not decided on.
+          access={busy || isFetching ? 'readonly' : 'full'}
         />
         {rejection && (
           <DecisionActionDialog
@@ -128,7 +145,7 @@ const Inbox: React.FC = () => {
             }}
             onConfirm={({ reason }) => confirmRejection(reason ?? '')}
             onCancel={() => setRejection(null)}
-            busy={busy}
+            busy={busy || isFetching}
           />
         )}
       </>
