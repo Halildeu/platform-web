@@ -11,6 +11,10 @@ const KEYS = [
   'error.notFound',
   'error.conflict',
   'error.generic',
+  'error.changed',
+  'error.reasonRequired',
+  'error.reasonTooLong',
+  'bulkReject',
   'proposeUnavailable',
 ].map((k) => `endpointAdmin.policyApproval.${k}`);
 

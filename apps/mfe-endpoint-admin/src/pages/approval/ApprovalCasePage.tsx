@@ -5,6 +5,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { ApprovalCaseView } from '@mfe/design-system/components/approval-case-view';
 import { DecisionRecordPanel } from '@mfe/design-system/components/decision-record-panel';
 import { useGetPolicyApprovalQuery } from '../../app/services/endpointAdminApi';
+import { useSessionKey } from '../../app/services/session-context';
 import { usePolicyApprovalDecisions } from '../../app/services/usePolicyApprovalDecisions';
 import { useEndpointAdminI18n } from '../../i18n';
 import {
@@ -13,6 +14,8 @@ import {
   httpStatusOf,
   RESOURCE_DETAIL_POLICY,
 } from '../../widgets/capability-state';
+import { useManageGate } from '../compliance-policies/useManageGate';
+import { DecisionIssues } from './DecisionIssues';
 
 /**
  * Decision-maker detail surface for a single policy approval request.
@@ -22,26 +25,44 @@ import {
  *
  * Delegate and attest are not offered: there is no source of real delegate
  * candidates, and the backend records an attestation without approving.
+ *
+ * An open decision dialog lives inside `ApprovalCaseView`, so the whole case is
+ * keyed by what the decision belongs to: request, user + tenant, permission.
  */
 export const ApprovalCasePage: React.FC = () => {
-  const { requestId } = useParams<{ requestId: string }>();
+  const { requestId = '' } = useParams<{ requestId: string }>();
+  const context = JSON.stringify([requestId, useSessionKey(), useManageGate()]);
+  return <ApprovalCase key={context} requestId={requestId} />;
+};
+
+const ApprovalCase: React.FC<{ requestId: string }> = ({ requestId }) => {
   const navigate = useNavigate();
   const { t } = useEndpointAdminI18n();
   const {
-    data: request,
+    currentData,
     error: loadError,
-    isLoading,
+    isFetching,
+    fulfilledTimeStamp,
     refetch,
-  } = useGetPolicyApprovalQuery(requestId ?? '', { skip: !requestId });
-  const { currentUser, getEligibilityReasons, decide, busy, error } = usePolicyApprovalDecisions();
+  } = useGetPolicyApprovalQuery(requestId, { skip: !requestId, refetchOnMountOrArgChange: true });
+  // The addressed request or nothing — not the last one that loaded, nor one
+  // whose reload is running or was refused.
+  const request =
+    !isFetching && !loadError && currentData?.id === requestId ? currentData : undefined;
+  const { currentUser, getEligibilityReasons, decide, busy, outcome } = usePolicyApprovalDecisions(
+    (id) => (request?.id === id ? request : undefined),
+  );
 
-  if (isLoading) {
+  if (isFetching) {
     return (
-      <p className="p-6 text-sm text-text-secondary">{t('endpointAdmin.policyApproval.loading')}</p>
+      <div className="p-6">
+        <DecisionIssues {...outcome} />
+        <p className="text-sm text-text-secondary">{t('endpointAdmin.policyApproval.loading')}</p>
+      </div>
     );
   }
 
-  if (!request && loadError && httpStatusOf(loadError) !== 404) {
+  if (loadError && httpStatusOf(loadError) !== 404) {
     return (
       <div className="p-6">
         <CapabilityState
@@ -71,16 +92,11 @@ export const ApprovalCasePage: React.FC = () => {
   return (
     <div className="grid grid-cols-1 gap-6 p-6 lg:grid-cols-[1fr_400px]">
       <div>
-        {error && (
-          <p
-            role="alert"
-            className="mb-4 text-sm text-state-danger-text"
-            data-testid="policy-approval-error"
-          >
-            {error}
-          </p>
-        )}
+        <DecisionIssues {...outcome} />
         <ApprovalCaseView
+          // A reload may finish without a visible loading state; what an open
+          // dialog was looking at is superseded all the same.
+          key={fulfilledTimeStamp}
           request={request}
           currentUser={currentUser}
           getEligibilityReasons={getEligibilityReasons}

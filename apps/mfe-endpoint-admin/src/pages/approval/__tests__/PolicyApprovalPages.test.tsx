@@ -16,8 +16,9 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('../../../app/services/endpointAdminApi', () => ({
-  useListPolicyApprovalsQuery: () => h.list,
-  useGetPolicyApprovalQuery: () => h.detail,
+  // As the real hooks: `currentData` is `data` of the current argument.
+  useListPolicyApprovalsQuery: () => ({ currentData: h.list.data, ...h.list }),
+  useGetPolicyApprovalQuery: () => ({ currentData: h.detail.data, ...h.detail }),
   useDecidePolicyApprovalMutation: () => [h.decide, { isLoading: false }],
 }));
 vi.mock('../../../app/services/useCurrentApprovalActor', () => ({

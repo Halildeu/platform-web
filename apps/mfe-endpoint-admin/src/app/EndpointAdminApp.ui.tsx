@@ -16,6 +16,7 @@ import EndpointAdminRouter from './router/EndpointAdminRouter';
 import EndpointAdminLayout from './layout/EndpointAdminLayout';
 import { endpointAdminApi } from './services/endpointAdminApi';
 import { endpointAdminReduxContext } from './services/redux-context';
+import { useSessionKey } from './services/session-context';
 
 /**
  * Codex iter-1 PARTIAL absorb (must-fix #1): MFE always owns its own
@@ -104,6 +105,17 @@ const EndpointAdminAppProviders: React.FC<{ children: React.ReactNode }> = ({ ch
   if (!storeRef.current) {
     storeRef.current = createEndpointAdminStore();
   }
+
+  // The API cache is not keyed by user or tenant. When either changes, drop it
+  // together with requests still in flight, so nothing read as the previous
+  // identity can be shown to — or acted on by — the next one.
+  const sessionKey = useSessionKey();
+  const cachedFor = React.useRef(sessionKey);
+  React.useLayoutEffect(() => {
+    if (cachedFor.current === sessionKey) return;
+    cachedFor.current = sessionKey;
+    storeRef.current?.dispatch(endpointAdminApi.util.resetApiState());
+  }, [sessionKey]);
 
   return (
     <ReduxProvider store={storeRef.current} context={endpointAdminReduxContext}>

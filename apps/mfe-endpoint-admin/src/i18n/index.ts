@@ -43,6 +43,12 @@ const DICT_TR = {
   'endpointAdmin.policyApproval.error.notFound': 'Onay talebi bulunamadı.',
   'endpointAdmin.policyApproval.error.conflict':
     'Bu talep artık karar beklemiyor (kapanmış veya süresi dolmuş olabilir).',
+  'endpointAdmin.policyApproval.error.changed':
+    'Talep, oturum veya yetki değişti; karar gönderilmedi. Güncel durumu kontrol edip yeniden deneyin.',
+  'endpointAdmin.policyApproval.error.reasonRequired': 'Gerekçe yazılmadan bu karar gönderilemez.',
+  'endpointAdmin.policyApproval.error.reasonTooLong':
+    'Gerekçe en fazla 2048 karakter olabilir; karar gönderilmedi.',
+  'endpointAdmin.policyApproval.bulkReject': 'Seçili talepleri reddet',
   'endpointAdmin.policyApproval.error.generic': 'Karar kaydedilemedi.',
   'endpointAdmin.policyApproval.proposeUnavailable':
     'Bu ekrandan talep oluşturma henüz kullanılamıyor: onaylayıcı seçimi tanımlanmadı.',
@@ -1875,6 +1881,12 @@ const DICT_EN: Record<keyof typeof DICT_TR, string> = {
   'endpointAdmin.policyApproval.error.notFound': 'Approval request not found.',
   'endpointAdmin.policyApproval.error.conflict':
     'This request is no longer waiting for a decision (closed or expired).',
+  'endpointAdmin.policyApproval.error.changed':
+    'The request, session or permission changed; no decision was sent. Check the current state and try again.',
+  'endpointAdmin.policyApproval.error.reasonRequired': 'This decision needs a reason.',
+  'endpointAdmin.policyApproval.error.reasonTooLong':
+    'The reason can be at most 2048 characters; no decision was sent.',
+  'endpointAdmin.policyApproval.bulkReject': 'Reject the selected requests',
   'endpointAdmin.policyApproval.error.generic': 'Could not record the decision.',
   'endpointAdmin.policyApproval.proposeUnavailable':
     'Creating a request from this page is not available yet: approver selection is not defined.',
