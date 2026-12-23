@@ -15,6 +15,7 @@ import type {
 } from '../../entities/endpoint-software-catalog/types';
 import { normalizeDetectionRule } from '../../entities/endpoint-software-catalog/types';
 import { DetectionRuleEditor } from './DetectionRuleEditor';
+import { UninstallSupportSection } from './UninstallSupportSection';
 
 /**
  * Path C3 — Unified CatalogItemDrawer (Codex thread 019e8982 iter-2
@@ -43,6 +44,8 @@ export interface CatalogItemDrawerProps {
   mode: CatalogItemDrawerMode;
   open: boolean;
   canManage: boolean;
+  /** Live list-row value; the single-item DTO does not carry the flag. */
+  uninstallSupported?: boolean;
   onClose: () => void;
   onSaved?: (item: AdminCatalogItemResponse) => void;
 }
@@ -108,6 +111,7 @@ export const CatalogItemDrawer: React.FC<CatalogItemDrawerProps> = ({
   mode,
   open,
   canManage,
+  uninstallSupported,
   onClose,
   onSaved,
 }) => {
@@ -352,6 +356,15 @@ export const CatalogItemDrawer: React.FC<CatalogItemDrawerProps> = ({
             </button>
           </footer>
         </form>
+      )}
+      {isEdit && data && (
+        <UninstallSupportSection
+          key={data.id}
+          catalogItemUuid={data.id}
+          status={data.status}
+          uninstallSupported={uninstallSupported}
+          canManage={canManage}
+        />
       )}
     </aside>
   );

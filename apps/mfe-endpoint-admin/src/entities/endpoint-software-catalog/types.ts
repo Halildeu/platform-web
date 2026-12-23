@@ -71,6 +71,29 @@ export interface AdminCatalogItemSummary {
   uninstallSupported?: boolean;
 }
 
+/**
+ * Maker-checker change request for one uninstall flag of an APPROVED item
+ * (backend `AdminCatalogUninstallSettingsChangeRequestResponse`).
+ */
+export interface CatalogUninstallSettingsChange {
+  id: string;
+  tenantId: string;
+  /** Catalog row UUID, not the `catalogItemId` slug. */
+  catalogItemId: string;
+  field: 'UNINSTALL_SUPPORTED' | 'UNINSTALL_PROTECTED';
+  newValue: boolean;
+  proposedBy: string;
+  proposedAt: string;
+  approvedBy: string | null;
+  approvedAt: string | null;
+  appliedAt: string | null;
+  state: 'PROPOSED' | 'APPROVED' | 'APPLIED' | 'REJECTED';
+  rejectReason: string | null;
+  reason: string | null;
+  version: number | null;
+  createdAt: string;
+}
+
 /** Spring `Page<T>` envelope returned by the catalog list endpoint. */
 export interface SpringPage<T> {
   content: T[];

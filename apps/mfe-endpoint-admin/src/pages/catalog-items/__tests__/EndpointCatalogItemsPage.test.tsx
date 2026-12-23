@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 /**
  * platform-web #922 slice S4a — capability-state migration coverage for the
@@ -46,6 +46,12 @@ vi.mock('../../../app/services/endpointAdminApi', () => ({
   useListCatalogItemsQuery: () => h.listResult,
 }));
 vi.mock('../../compliance-policies/useManageGate', () => ({ useManageGate: () => h.canManage }));
+
+vi.mock('../../../widgets/catalog-item-drawer/CatalogItemDrawer', () => ({
+  CatalogItemDrawer: (props: { uninstallSupported?: boolean }) => (
+    <div data-testid="drawer" data-uninstall-supported={String(props.uninstallSupported)} />
+  ),
+}));
 
 import { EndpointCatalogItemsPage } from '../EndpointCatalogItemsPage';
 
@@ -121,5 +127,41 @@ describe('EndpointCatalogItemsPage manage-gate hint', () => {
     expect(
       screen.getByTestId('catalog-items-new-button').getAttribute('aria-describedby'),
     ).toBeNull();
+  });
+});
+
+// platform-web #922 — the flag is only on the list row, so the page has to hand
+// the live row value to the drawer (an approval refetches the list).
+describe('EndpointCatalogItemsPage uninstall-support hand-off', () => {
+  const row = (uninstallSupported?: boolean) => ({
+    ...okResult,
+    data: {
+      ...okResult.data,
+      content: [
+        {
+          id: 'uuid',
+          catalogItemId: 'app-x',
+          status: 'APPROVED',
+          provider: 'WINGET',
+          packageId: 'Vendor.AppX',
+          displayName: 'App X',
+          publisher: null,
+          riskTier: 'LOW',
+          enabled: true,
+          lastUpdatedAt: '2026-06-02T18:00:00Z',
+          uninstallSupported,
+        },
+      ],
+    },
+  });
+
+  it('follows the row value while the drawer stays open', () => {
+    h.listResult = row(false);
+    const { rerender } = render(<EndpointCatalogItemsPage />);
+    fireEvent.click(screen.getByTestId('catalog-items-row-app-x'));
+    expect(screen.getByTestId('drawer').dataset.uninstallSupported).toBe('false');
+    h.listResult = row(true);
+    rerender(<EndpointCatalogItemsPage />);
+    expect(screen.getByTestId('drawer').dataset.uninstallSupported).toBe('true');
   });
 });

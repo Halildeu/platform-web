@@ -185,6 +185,12 @@ export const EndpointCatalogItemsPage: React.FC = () => {
           mode={drawerMode}
           open
           canManage={canManage}
+          uninstallSupported={
+            drawerMode.kind === 'edit'
+              ? items.find((it) => it.catalogItemId === drawerMode.catalogItemId)
+                  ?.uninstallSupported
+              : undefined
+          }
           onClose={() => setDrawerMode(null)}
         />
       )}
