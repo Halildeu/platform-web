@@ -212,7 +212,19 @@ describe('B-04 — a decided request is not decided again', () => {
   });
 });
 
-describe('B-04 — a decision that failed can be tried again', () => {
+describe('B-04 — what is still open can be decided', () => {
+  it('after changes were asked for', async () => {
+    net.on('GET policy-approvals/a', () => [200, dto('a', 'in_review')]);
+    decided('a', 'request-changes', 'in_review');
+    await open('/approvals/a', 'a');
+    await press(button('Duzeltme iste'));
+    typeReason('more detail');
+    await press(inDialog('Duzeltme Iste'));
+    await press(button('Onayla'));
+    await press(inDialog('Onayla'));
+    expect(sent()).toEqual(['a/request-changes', 'a/approve']);
+  });
+
   it.each([400, 403, 409, 500, 503])('after %i, once the list is back', async (status) => {
     await open('/approvals', 'a');
     net.on('POST policy-approvals/a/approve', () => [status, {}]);

@@ -36,7 +36,7 @@ export interface DecisionIssue {
 }
 
 /**
- * Requests this session closed, per store: the server confirmed the decision
+ * Requests closed from here, per store: the server confirmed the decision
  * and never reopens a closed request, so a list or record that still says
  * "open" was read before it. `request-changes` leaves a request open.
  */
@@ -68,9 +68,8 @@ export function usePolicyApprovalDecisions(
   const store = useEndpointAdminStore();
   let closed = closedByStore.get(store);
   if (!closed) closedByStore.set(store, (closed = new Map()));
-  const closedKey = (id: string) => `${openedFor} ${id}`;
   const requests = loaded?.map((request) => {
-    const status = closed.get(closedKey(request.id));
+    const status = closed.get(request.id);
     const open = request.status === 'pending' || request.status === 'in_review';
     return status && open ? { ...request, status } : request;
   });
@@ -142,7 +141,7 @@ export function usePolicyApprovalDecisions(
       try {
         await mutate({ ...args, actor: latest.current.actor! }).unwrap();
         const status = CLOSED_BY[decision];
-        if (status) closed.set(closedKey(id), status);
+        if (status) closed.set(id, status);
       } catch (err: unknown) {
         const message = text(ERROR_KIND[readErrorStatus(err) ?? 0] ?? 'generic');
         const detail = readErrorDetail(err);
