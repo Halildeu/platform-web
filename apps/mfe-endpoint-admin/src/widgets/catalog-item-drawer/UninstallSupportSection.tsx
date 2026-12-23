@@ -7,7 +7,7 @@ import {
   useRejectCatalogUninstallSettingsChangeMutation,
 } from '../../app/services/endpointAdminApi';
 import { readManageGate } from '../../app/services/manage-gate';
-import { readSessionKey } from '../../app/services/session-context';
+import { readSessionKey, recheckSession } from '../../app/services/session-context';
 import { useCurrentEndpointAdminActor } from '../../app/services/useCurrentEndpointAdminActor';
 import type { CatalogItemStatus } from '../../entities/endpoint-software-catalog/types';
 import { readErrorDetail, readErrorStatus } from '../../entities/endpoint-uninstall/types';
@@ -86,6 +86,7 @@ export const UninstallSupportSection: React.FC<UninstallSupportSectionProps> = (
     setError(null);
     if (!readManageGate() || readSessionKey() !== openedFor) {
       setError({ headline: t(`${KEY}.error.forbidden`), detail: null });
+      recheckSession();
       return;
     }
     try {

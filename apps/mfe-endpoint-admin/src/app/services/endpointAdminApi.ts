@@ -6,6 +6,7 @@ import {
 } from '@reduxjs/toolkit/query/react';
 import type { BaseQueryFn, FetchArgs, FetchBaseQueryError } from '@reduxjs/toolkit/query/react';
 import { getShellServices } from './shell-services';
+import { withinSession } from './session-context';
 import { unwrapRequestFetchFn } from './unwrap-request-fetch-fn';
 import {
   useEndpointAdminDispatch,
@@ -317,9 +318,19 @@ function gridAuthHeaders(): Record<string, string> {
  * {@code new Request(...)} wrapper drops headers on the testai wire — see
  * {@link rawBaseQuery} doc).
  */
-export async function queryDevices(
-  request: DeviceGridQueryRequest,
-): Promise<DeviceGridQueryResponse> {
+export function queryDevices(request: DeviceGridQueryRequest): Promise<DeviceGridQueryResponse> {
+  return withinSession(() => fetchDevices(request), gridSessionChanged);
+}
+
+/** The rows or file belong to an identity that is no longer signed in. */
+function gridSessionChanged(): never {
+  throw new DeviceGridExportError({
+    code: 'SESSION_CHANGED',
+    message: 'the session changed while the request was running',
+  });
+}
+
+async function fetchDevices(request: DeviceGridQueryRequest): Promise<DeviceGridQueryResponse> {
   const res = await fetch(`${resolveBaseUrl()}${GRID_BASE}/query`, {
     method: 'POST',
     headers: gridAuthHeaders(),
@@ -353,7 +364,13 @@ export async function queryDevices(
  * structured {@code code}/{@code limit} (e.g. {@code EXPORT_ROW_LIMIT_EXCEEDED})
  * on a non-2xx so the caller can branch.
  */
-export async function exportDevices(
+export function exportDevices(
+  args: DeviceGridExportArgs,
+): Promise<{ blob: Blob; filename: string }> {
+  return withinSession(() => fetchDeviceExport(args), gridSessionChanged);
+}
+
+async function fetchDeviceExport(
   args: DeviceGridExportArgs,
 ): Promise<{ blob: Blob; filename: string }> {
   const res = await fetch(`${resolveBaseUrl()}${GRID_BASE}/export`, {
@@ -402,6 +419,13 @@ const rawBaseQuery: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError
   },
 });
 
+/** Answers asked for by a previous user or tenant do not reach the cache. */
+const sessionBaseQuery: typeof rawBaseQuery = (args, api, extraOptions) =>
+  withinSession(
+    async () => rawBaseQuery(args, api, extraOptions),
+    () => ({ error: { status: 'CUSTOM_ERROR', error: 'SESSION_CHANGED' } }),
+  );
+
 /**
  * Custom `createApi` that wires React hooks to the MFE-local explicit
  * Redux context. This bypasses the default `ReactReduxContext`
@@ -427,7 +451,7 @@ const createApi = buildCreateApi(
 
 export const endpointAdminApi = createApi({
   reducerPath: 'endpointAdminApi',
-  baseQuery: rawBaseQuery,
+  baseQuery: sessionBaseQuery,
   tagTypes: [
     'AgentStatus',
     'EndpointDevice',

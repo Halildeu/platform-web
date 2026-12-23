@@ -21,10 +21,26 @@ export const session = {
     session.token = claims ? tokenFor(claims) : null;
     act(() => session.listeners.forEach((listener) => listener(session.token)));
   },
+  /** The shell already answers with another token; nobody has been told. */
+  silently(claims: Record<string, unknown> | null) {
+    session.token = claims ? tokenFor(claims) : null;
+  },
+  /** The shell has no token, so the stored one counts. Same tab: no event. */
+  store(claims: Record<string, unknown> | null) {
+    session.token = null;
+    if (claims) window.localStorage.setItem('token', tokenFor(claims));
+    else window.localStorage.removeItem('token');
+  },
+  /** The same, written by another tab: the browser announces it here. */
+  storeElsewhere(claims: Record<string, unknown> | null) {
+    session.store(claims);
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: 'token' })));
+  },
 };
 
 export function startSession(claims: Record<string, unknown> = { sub: 'admin-b', org_id: 'o-1' }) {
   session.listeners.clear();
+  window.localStorage.removeItem('token');
   session.token = tokenFor(claims);
   session.level = 'MANAGE';
   session.user = { fullName: 'Admin B', role: 'ADMIN' };

@@ -5,6 +5,8 @@ import {
   useCreateCatalogItemMutation,
   useUpdateCatalogItemMutation,
 } from '../../app/services/endpointAdminApi';
+import { readManageGate } from '../../app/services/manage-gate';
+import { readSessionKey, recheckSession } from '../../app/services/session-context';
 import { useEndpointAdminI18n } from '../../i18n';
 import type {
   AdminCatalogItemRequest,
@@ -149,6 +151,11 @@ export const CatalogItemDrawer: React.FC<CatalogItemDrawerProps> = ({
   const [unknownRule, setUnknownRule] = React.useState<AdminCatalogItemResponse | null>(null);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
 
+  // Form and record belong to this user and tenant — compared again on save.
+  const [openedFor] = React.useState(readSessionKey);
+  // Opening it over a list of an earlier session makes the page start over.
+  React.useEffect(recheckSession, []);
+
   // Reset on open/mode flip.
   React.useEffect(() => {
     if (!open) return;
@@ -187,6 +194,14 @@ export const CatalogItemDrawer: React.FC<CatalogItemDrawerProps> = ({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (saveDisabled) return;
+    // What was rendered does not count here: a changed session or permission may
+    // not have been announced yet, and the request would carry the new token.
+    const sameTarget = mode.kind === 'new' || form.catalogItemId === mode.catalogItemId;
+    if (!sameTarget || !readManageGate() || readSessionKey() !== openedFor) {
+      setSubmitError(t('endpointAdmin.catalog.error.forbidden'));
+      recheckSession();
+      return;
+    }
     setSubmitError(null);
     const body = buildRequest(form);
     try {
