@@ -22,7 +22,8 @@ const h = vi.hoisted(() => ({
 vi.mock('../../../app/services/endpointAdminApi', () => ({
   useListCatalogUninstallSettingsChangesQuery: (...args: unknown[]) => {
     h.listArgs.push(args);
-    return h.list;
+    // As the real hook: `currentData` is `data` of the current argument.
+    return { currentData: h.list.data, ...h.list };
   },
   useProposeCatalogUninstallSupportMutation: () => [h.propose, { isLoading: false }],
   useApproveCatalogUninstallSettingsChangeMutation: () => [h.approve, { isLoading: false }],
@@ -33,6 +34,7 @@ vi.mock('../../../app/services/useCurrentEndpointAdminActor', () => ({
 }));
 vi.mock('../../../i18n', () => ({ useEndpointAdminI18n: () => ({ t: (k: string) => k }) }));
 
+import { tokenFor } from '../../../app/services/__tests__/support/token';
 import { UninstallSupportSection } from '../UninstallSupportSection';
 
 const ITEM = '11111111-1111-4111-8111-111111111111';
@@ -89,6 +91,12 @@ beforeEach(() => {
 afterEach(() => vi.clearAllMocks());
 
 describe('UninstallSupportSection — current value + propose', () => {
+  it('treats an explicit null flag as unknown, not as OFF', () => {
+    renderSection({ uninstallSupported: null as never });
+    expect(screen.getByTestId('uninstall-support-value').textContent).toBe(`${P}.value.unknown`);
+    expect(screen.queryByTestId('uninstall-support-propose')).toBeNull();
+  });
+
   it('shows OFF and proposes turning it on with a trimmed reason', async () => {
     renderSection();
     expect(screen.getByTestId('uninstall-support-value').textContent).toBe(`${P}.value.off`);
@@ -232,5 +240,24 @@ describe('UninstallSupportSection — second-person decision', () => {
   it('queries by the catalog row UUID', () => {
     renderSection();
     expect(h.listArgs[0][0]).toBe(ITEM);
+  });
+});
+
+describe('UninstallSupportSection — checks repeated when sending', () => {
+  afterEach(() => localStorage.clear());
+
+  it('sends nothing when the session changed without a re-render', async () => {
+    localStorage.setItem('token', tokenFor({ sub: 'admin-b' }));
+    renderSection();
+    localStorage.setItem('token', tokenFor({ sub: 'admin-a' }));
+    await click('uninstall-support-propose');
+    expect(h.propose).not.toHaveBeenCalled();
+    expect(screen.getByTestId('uninstall-support-error')).toBeInTheDocument();
+  });
+
+  it('ignores an open request that belongs to another item', () => {
+    h.list = { data: [{ ...openRequest, catalogItemId: 'other-item' }] };
+    renderSection();
+    expect(screen.queryByTestId('uninstall-support-approve')).toBeNull();
   });
 });

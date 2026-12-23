@@ -38,7 +38,10 @@ import { UninstallSupportSection } from './UninstallSupportSection';
  * on backend 403.
  */
 
-export type CatalogItemDrawerMode = { kind: 'new' } | { kind: 'edit'; catalogItemId: string };
+export type CatalogItemDrawerMode =
+  | { kind: 'new' }
+  /** Both ids of the selected list row; the loaded record must match them. */
+  | { kind: 'edit'; catalogItemId: string; catalogItemUuid: string };
 
 export interface CatalogItemDrawerProps {
   mode: CatalogItemDrawerMode;
@@ -121,12 +124,23 @@ export const CatalogItemDrawer: React.FC<CatalogItemDrawerProps> = ({
 
   const fetchSkip = !open || !isEdit;
   const {
-    data,
+    currentData,
     error: fetchError,
     isFetching,
   } = useGetCatalogItemQuery(editId, {
     skip: fetchSkip,
   });
+  // The selected record, or nothing: never the last one that happened to load,
+  // one whose reload is running or failed, or one with another identity.
+  const data =
+    mode.kind === 'edit' &&
+    !isFetching &&
+    !fetchError &&
+    currentData?.catalogItemId === mode.catalogItemId &&
+    currentData.id === mode.catalogItemUuid
+      ? currentData
+      : undefined;
+  const mismatch = isEdit && !isFetching && !fetchError && Boolean(currentData) && !data;
 
   const [createCatalogItem, createState] = useCreateCatalogItemMutation();
   const [updateCatalogItem, updateState] = useUpdateCatalogItemMutation();
@@ -163,7 +177,7 @@ export const CatalogItemDrawer: React.FC<CatalogItemDrawerProps> = ({
   const saveDisabled =
     !canManage ||
     unknownRule !== null ||
-    isFetching ||
+    (isEdit && !data) ||
     createState.isLoading ||
     updateState.isLoading ||
     form.catalogItemId.length === 0 ||
@@ -172,6 +186,7 @@ export const CatalogItemDrawer: React.FC<CatalogItemDrawerProps> = ({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (saveDisabled) return;
     setSubmitError(null);
     const body = buildRequest(form);
     try {
@@ -233,12 +248,12 @@ export const CatalogItemDrawer: React.FC<CatalogItemDrawerProps> = ({
       {isEdit && isFetching && (
         <p className="catalog-item-drawer__status">{t('endpointAdmin.catalog.drawer.loading')}</p>
       )}
-      {fetchError && (
+      {(fetchError || mismatch) && (
         <p className="catalog-item-drawer__status catalog-item-drawer__status--error">
           {t('endpointAdmin.catalog.error.fetch')}
         </p>
       )}
-      {unknownRule && (
+      {unknownRule && !fetchError && (
         <section className="catalog-item-drawer__unknown" data-testid="catalog-item-drawer-unknown">
           <p className="catalog-item-drawer__status catalog-item-drawer__status--warn">
             {t('endpointAdmin.catalog.drawer.unknownRule')}
@@ -248,7 +263,7 @@ export const CatalogItemDrawer: React.FC<CatalogItemDrawerProps> = ({
           </pre>
         </section>
       )}
-      {!unknownRule && (
+      {!unknownRule && !fetchError && !mismatch && (
         <form className="catalog-item-drawer__form" onSubmit={handleSubmit}>
           <label>
             {t('endpointAdmin.catalog.field.catalogItemId')}

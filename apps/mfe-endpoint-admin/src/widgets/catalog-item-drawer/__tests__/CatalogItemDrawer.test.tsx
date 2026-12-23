@@ -76,7 +76,7 @@ const updateMutationDefault = [vi.fn(), { isLoading: false }] as const;
 
 beforeEach(() => {
   vi.mocked(useGetCatalogItemQuery).mockReturnValue({
-    data: undefined,
+    currentData: undefined,
     error: undefined,
     isFetching: false,
   } as never);
@@ -247,7 +247,7 @@ describe('CatalogItemDrawer — New mode', () => {
 describe('CatalogItemDrawer — Edit mode', () => {
   it('disables catalogItemId field in edit mode (immutable backend)', () => {
     vi.mocked(useGetCatalogItemQuery).mockReturnValue({
-      data: {
+      currentData: {
         id: 'uuid',
         catalogItemId: 'app-x',
         provider: 'WINGET',
@@ -271,7 +271,7 @@ describe('CatalogItemDrawer — Edit mode', () => {
       isFetching: false,
     } as never);
     renderDrawer({
-      mode: { kind: 'edit', catalogItemId: 'app-x' },
+      mode: { kind: 'edit', catalogItemId: 'app-x', catalogItemUuid: 'uuid' },
       open: true,
       canManage: true,
       onClose: vi.fn(),
@@ -283,7 +283,7 @@ describe('CatalogItemDrawer — Edit mode', () => {
 
   it('shows fail-closed unknown rule notice when normalizer returns unknown', () => {
     vi.mocked(useGetCatalogItemQuery).mockReturnValue({
-      data: {
+      currentData: {
         id: 'uuid',
         catalogItemId: 'legacy',
         provider: 'WINGET',
@@ -307,7 +307,7 @@ describe('CatalogItemDrawer — Edit mode', () => {
       isFetching: false,
     } as never);
     renderDrawer({
-      mode: { kind: 'edit', catalogItemId: 'legacy' },
+      mode: { kind: 'edit', catalogItemId: 'legacy', catalogItemUuid: 'uuid' },
       open: true,
       canManage: true,
       onClose: vi.fn(),
@@ -340,9 +340,12 @@ describe('CatalogItemDrawer — uninstall-support section', () => {
   });
 
   it('edit mode exposes it for the row UUID, outside the metadata form', () => {
-    vi.mocked(useGetCatalogItemQuery).mockReturnValue({ data: item, isFetching: false } as never);
+    vi.mocked(useGetCatalogItemQuery).mockReturnValue({
+      currentData: item,
+      isFetching: false,
+    } as never);
     renderDrawer({
-      mode: { kind: 'edit', catalogItemId: 'app-x' },
+      mode: { kind: 'edit', catalogItemId: 'app-x', catalogItemUuid: item.id },
       open: true,
       canManage: true,
       uninstallSupported: false,
@@ -368,7 +371,7 @@ describe('CatalogItemDrawer — uninstall-support section', () => {
     expect(screen.queryByTestId('uninstall-support-section')).toBeNull();
     unmount();
     renderDrawer({
-      mode: { kind: 'edit', catalogItemId: 'app-x' },
+      mode: { kind: 'edit', catalogItemId: 'app-x', catalogItemUuid: item.id },
       open: true,
       canManage: true,
       onClose: vi.fn(),

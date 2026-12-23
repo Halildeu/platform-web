@@ -6,6 +6,8 @@ import {
   useProposeCatalogUninstallSupportMutation,
   useRejectCatalogUninstallSettingsChangeMutation,
 } from '../../app/services/endpointAdminApi';
+import { readManageGate } from '../../app/services/manage-gate';
+import { readSessionKey } from '../../app/services/session-context';
 import { useCurrentEndpointAdminActor } from '../../app/services/useCurrentEndpointAdminActor';
 import type { CatalogItemStatus } from '../../entities/endpoint-software-catalog/types';
 import { readErrorDetail, readErrorStatus } from '../../entities/endpoint-uninstall/types';
@@ -50,8 +52,9 @@ export const UninstallSupportSection: React.FC<UninstallSupportSectionProps> = (
   const reasonId = React.useId();
 
   const {
-    data: changes,
+    currentData: changes,
     isLoading,
+    isFetching,
     isError,
   } = useListCatalogUninstallSettingsChangesQuery(catalogItemUuid);
   const [propose, proposeState] = useProposeCatalogUninstallSupportMutation();
@@ -64,16 +67,29 @@ export const UninstallSupportSection: React.FC<UninstallSupportSectionProps> = (
     null,
   );
 
-  const pending = changes?.find((c) => c.field === 'UNINSTALL_SUPPORTED' && c.state === 'PROPOSED');
-  const busy = proposeState.isLoading || approveState.isLoading || rejectState.isLoading;
+  // Shown to this user, for this tenant — compared again when a decision is sent.
+  const [openedFor] = React.useState(readSessionKey);
+
+  const pending = changes?.find(
+    (c) =>
+      c.catalogItemId === catalogItemUuid &&
+      c.field === 'UNINSTALL_SUPPORTED' &&
+      c.state === 'PROPOSED',
+  );
+  const busy =
+    isFetching || proposeState.isLoading || approveState.isLoading || rejectState.isLoading;
   const trimmedReason = reason.trim();
   const isOwnRequest = Boolean(pending && subject && pending.proposedBy === subject);
 
-  const run = async (action: { unwrap: () => Promise<unknown> }, outcome: Outcome) => {
+  const run = async (send: () => { unwrap: () => Promise<unknown> }, outcome: Outcome) => {
     setDone(null);
     setError(null);
+    if (!readManageGate() || readSessionKey() !== openedFor) {
+      setError({ headline: t(`${KEY}.error.forbidden`), detail: null });
+      return;
+    }
     try {
-      await action.unwrap();
+      await send().unwrap();
       setDone(outcome);
       setReason('');
     } catch (err: unknown) {
@@ -83,7 +99,8 @@ export const UninstallSupportSection: React.FC<UninstallSupportSectionProps> = (
     }
   };
 
-  const valueKey = uninstallSupported === undefined ? 'unknown' : uninstallSupported ? 'on' : 'off';
+  const valueKey =
+    typeof uninstallSupported !== 'boolean' ? 'unknown' : uninstallSupported ? 'on' : 'off';
 
   const reasonField = (
     <label htmlFor={reasonId}>
@@ -138,11 +155,12 @@ export const UninstallSupportSection: React.FC<UninstallSupportSectionProps> = (
             disabled={!canManage || busy || !subject || isOwnRequest}
             onClick={() =>
               run(
-                approve({
-                  catalogItemUuid,
-                  requestId: pending.id,
-                  ...(trimmedReason ? { reason: trimmedReason } : {}),
-                }),
+                () =>
+                  approve({
+                    catalogItemUuid,
+                    requestId: pending.id,
+                    ...(trimmedReason ? { reason: trimmedReason } : {}),
+                  }),
                 'approved',
               )
             }
@@ -155,7 +173,8 @@ export const UninstallSupportSection: React.FC<UninstallSupportSectionProps> = (
             disabled={!canManage || busy || !trimmedReason}
             onClick={() =>
               run(
-                reject({ catalogItemUuid, requestId: pending.id, rejectReason: trimmedReason }),
+                () =>
+                  reject({ catalogItemUuid, requestId: pending.id, rejectReason: trimmedReason }),
                 'rejected',
               )
             }
@@ -173,7 +192,7 @@ export const UninstallSupportSection: React.FC<UninstallSupportSectionProps> = (
         </p>
       );
     }
-    if (uninstallSupported === undefined) return null;
+    if (typeof uninstallSupported !== 'boolean') return null;
     return (
       <>
         {reasonField}
@@ -182,11 +201,12 @@ export const UninstallSupportSection: React.FC<UninstallSupportSectionProps> = (
           disabled={!canManage || busy}
           onClick={() =>
             run(
-              propose({
-                catalogItemUuid,
-                newValue: !uninstallSupported,
-                ...(trimmedReason ? { reason: trimmedReason } : {}),
-              }),
+              () =>
+                propose({
+                  catalogItemUuid,
+                  newValue: !uninstallSupported,
+                  ...(trimmedReason ? { reason: trimmedReason } : {}),
+                }),
               'proposed',
             )
           }

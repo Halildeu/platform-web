@@ -43,7 +43,8 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('../../../app/services/endpointAdminApi', () => ({
-  useListCatalogItemsQuery: () => h.listResult,
+  // As the real hook: `currentData` is `data` of the current argument.
+  useListCatalogItemsQuery: () => ({ currentData: h.listResult.data, ...h.listResult }),
 }));
 vi.mock('../../compliance-policies/useManageGate', () => ({ useManageGate: () => h.canManage }));
 
