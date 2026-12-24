@@ -37,6 +37,8 @@ const DICT_TR = {
   'endpointAdmin.policyApproval.loading': 'Onay talepleri yükleniyor…',
   'endpointAdmin.policyApproval.blocked.identity': 'Oturum kimliği doğrulanamadı; karar verilemez.',
   'endpointAdmin.policyApproval.blocked.closed': 'Bu talep artık karar beklemiyor.',
+  'endpointAdmin.policyApproval.blocked.inProgress':
+    'Bu talep için gönderilen kararın sonucu bekleniyor.',
   'endpointAdmin.policyApproval.error.rejectedInput': 'Sunucu isteği geçersiz buldu.',
   'endpointAdmin.policyApproval.error.forbidden':
     'İzin verilmedi: kendi talebinize karar veremezsiniz veya yönetim yetkiniz yok.',
@@ -1875,6 +1877,8 @@ const DICT_EN: Record<keyof typeof DICT_TR, string> = {
     'Your session identity could not be verified; decisions are disabled.',
   'endpointAdmin.policyApproval.blocked.closed':
     'This request is no longer waiting for a decision.',
+  'endpointAdmin.policyApproval.blocked.inProgress':
+    'A decision on this request was sent and is waiting for its result.',
   'endpointAdmin.policyApproval.error.rejectedInput': 'The server rejected the request as invalid.',
   'endpointAdmin.policyApproval.error.forbidden':
     'Not allowed: you cannot decide on your own request, or you lack manage permission.',

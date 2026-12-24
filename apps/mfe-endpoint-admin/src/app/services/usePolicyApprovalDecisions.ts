@@ -10,6 +10,12 @@ import { useManageGate } from '../../pages/compliance-policies/useManageGate';
 import { useDecidePolicyApprovalMutation } from './endpointAdminApi';
 import { readManageGate } from './manage-gate';
 import { buildEndpointPolicyEligibilityResolver } from './policyApprovalEligibility';
+import {
+  endProgress,
+  readInProgress,
+  startProgress,
+  useInProgress,
+} from './policyDecisionsInProgress';
 import { useEndpointAdminStore } from './redux-context';
 import { readSessionKey, recheckSession, useSessionKey } from './session-context';
 import { useCurrentApprovalActor } from './useCurrentApprovalActor';
@@ -22,6 +28,8 @@ const ERROR_KIND: Record<number, string> = {
   404: 'notFound',
   409: 'conflict',
 };
+
+const IN_PROGRESS = 'endpointAdmin.policyApproval.blocked.inProgress';
 
 /** Backend limit of every decision reason. */
 export const DECISION_REASON_MAX = 2048;
@@ -51,13 +59,17 @@ const CLOSED_BY: Partial<Record<PolicyDecision['decision'], ApprovalRequestStatu
  *
  * `requests` holds what the page can vouch for (loaded, not failed, matching
  * id); `settled` is false while that is being reloaded, and nothing new starts.
- * The returned `requests` include the decisions already confirmed here. Target, session, permission and eligibility are
- * compared again for each request right before it is sent; what the buttons
- * looked like when the decision was opened does not count.
+ * The returned `requests` include the decisions already confirmed here. One with
+ * a decision still on its way, sent from any page, is not decidable; `reload`
+ * reads what the page shows again once that has its answer. Target, session,
+ * permission and eligibility are compared again for each request right before
+ * it is sent; what the buttons looked like when the decision was opened does
+ * not count.
  */
 export function usePolicyApprovalDecisions(
   loaded: PolicyChangeApproval[] | undefined,
   settled: boolean,
+  reload: () => unknown,
 ) {
   const { t } = useEndpointAdminI18n();
   const actor = useCurrentApprovalActor();
@@ -81,16 +93,37 @@ export function usePolicyApprovalDecisions(
     issues: [],
   });
 
+  const inProgress = useInProgress(openedFor);
   const actorResolved = actor !== null;
-  const getEligibilityReasons = useMemo(
-    () => buildEndpointPolicyEligibilityResolver({ canManage, actorResolved, t }),
-    [canManage, actorResolved, t],
-  );
+  // While `busy`, everything here is off anyway: that is the page's own decision.
+  const getEligibilityReasons = useMemo(() => {
+    const resolve = buildEndpointPolicyEligibilityResolver({ canManage, actorResolved, t });
+    return (...[request, user]: Parameters<typeof resolve>): ReturnType<typeof resolve> => [
+      ...resolve(request, user),
+      ...(!busy && inProgress.has(request.id)
+        ? [{ code: 'custom' as const, message: t(IN_PROGRESS) }]
+        : []),
+    ];
+  }, [canManage, actorResolved, t, inProgress, busy]);
 
   const latest = useRef({ actor, findRequest, settled });
   useLayoutEffect(() => {
     latest.current = { actor, findRequest, settled };
   });
+
+  // Once a decision has its answer, what was read before it does not count. The
+  // store it was sent through reloads by itself, though not while it has other
+  // requests open; a store created since (module left and opened) does not.
+  const awaited = useRef(inProgress);
+  const outdated = useRef(false);
+  useLayoutEffect(() => {
+    const ended = [...awaited.current].filter(([id]) => !inProgress.has(id));
+    awaited.current = inProgress;
+    if (ended.some(([, sentThrough]) => settled || sentThrough !== store)) outdated.current = true;
+    if (!outdated.current || !settled) return;
+    outdated.current = false;
+    reload();
+  }, [inProgress, settled, store, reload]);
 
   const text = (kind: string) => t(`endpointAdmin.policyApproval.error.${kind}`);
 
@@ -124,8 +157,20 @@ export function usePolicyApprovalDecisions(
     setBusy(true);
     const issues = [...skipped];
     setOutcome({ total: 0, issues: [] });
-    for (const { id, decision, reason: raw, evidenceRefs } of decisions) {
-      const title = latest.current.findRequest(id)?.title ?? id;
+    const titleOf = (id: string) => latest.current.findRequest(id)?.title ?? id;
+    // Rows waiting for their turn are taken too, not only the one being sent.
+    const taken = readInProgress(openedFor);
+    const own = decisions.filter(({ id }) => !taken.has(id));
+    for (const { id } of decisions) {
+      if (taken.has(id)) issues.push({ id, title: titleOf(id), message: t(IN_PROGRESS) });
+    }
+    startProgress(
+      openedFor,
+      own.map(({ id }) => id),
+      store,
+    );
+    for (const { id, decision, reason: raw, evidenceRefs } of own) {
+      const title = titleOf(id);
       const reason = raw?.trim();
       const args: PolicyDecision = {
         id,
@@ -136,6 +181,7 @@ export function usePolicyApprovalDecisions(
       const refused = refusal(args);
       if (refused !== null) {
         issues.push({ id, title, message: refused });
+        endProgress(openedFor, id);
         continue;
       }
       try {
@@ -147,6 +193,7 @@ export function usePolicyApprovalDecisions(
         const detail = readErrorDetail(err);
         issues.push({ id, title, message: detail ? `${message} ${detail}` : message });
       }
+      endProgress(openedFor, id);
     }
     running.current = false;
     setBusy(false);

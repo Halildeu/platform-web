@@ -114,7 +114,9 @@ beforeEach(() => {
   net = installNetwork();
   store = makeStore();
 });
-afterEach(() => {
+afterEach(async () => {
+  // A decision without an answer outlives its page, so it would reach the next test.
+  for (let i = 0; i < net.posts().length; i += 1) await net.posts()[i].reply(503);
   cleanup();
   vi.unstubAllGlobals();
 });

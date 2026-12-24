@@ -50,7 +50,7 @@ const ApprovalCase: React.FC<{ requestId: string }> = ({ requestId }) => {
   const loaded =
     !isFetching && !loadError && currentData?.id === requestId ? currentData : undefined;
   const { requests, currentUser, getEligibilityReasons, decide, busy, outcome } =
-    usePolicyApprovalDecisions(loaded && [loaded], Boolean(loaded));
+    usePolicyApprovalDecisions(loaded && [loaded], Boolean(loaded), refetch);
   const request = requests?.[0];
 
   if (isFetching) {

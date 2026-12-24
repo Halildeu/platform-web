@@ -6,6 +6,7 @@ const KEYS = [
   'loading',
   'blocked.identity',
   'blocked.closed',
+  'blocked.inProgress',
   'error.rejectedInput',
   'error.forbidden',
   'error.notFound',

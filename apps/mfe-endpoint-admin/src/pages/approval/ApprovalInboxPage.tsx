@@ -61,7 +61,11 @@ const Inbox: React.FC = () => {
     decide,
     busy,
     outcome,
-  } = usePolicyApprovalDecisions(loadError ? undefined : currentData, !isFetching && !loadError);
+  } = usePolicyApprovalDecisions(
+    loadError ? undefined : currentData,
+    !isFetching && !loadError,
+    refetch,
+  );
   const find = (id: string) => data?.find((request) => request.id === id);
   const [rejection, setRejection] = React.useState<PendingRejection | null>(null);
   // The rows it was opened for are gone; it must not come back with later ones.
