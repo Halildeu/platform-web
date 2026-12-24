@@ -279,6 +279,18 @@ describe('B-04 — the page the decision was sent from', () => {
     expect(sent()).toEqual(['a/approve']);
   });
 
+  it('a double click is one decision, not one and a problem', async () => {
+    await open('a');
+    act(() => {
+      quick('a')()!.click();
+      quick('a')()!.click();
+    });
+    await flush();
+    expect(sent()).toEqual(['a/approve']);
+    expect(document.querySelector('[data-testid="policy-approval-error"]')).toBeNull();
+    expect(quick('a')()?.disabled ?? true).toBe(true);
+  });
+
   it('is busy, and does not say the user may not decide', async () => {
     await open('a');
     await approveOnItsPage('a');
