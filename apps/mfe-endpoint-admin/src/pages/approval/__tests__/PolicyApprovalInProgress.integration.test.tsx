@@ -361,20 +361,38 @@ describe('B-04 — the late answer decides', () => {
     expect(sent()).toEqual(['a/request-changes', 'a/approve']);
   });
 
-  it('a failure waits for the list even if another decision holds the reload back', async () => {
-    await open('a', 'b');
-    await approveOnItsPage('b');
+  it('a failure waits for the list even if other requests hold the reload back', async () => {
+    await open('a', 'b', 'c');
+    await approveOnItsPage('a');
+    // Two that are never answered: RTK Query takes one off its count of open
+    // requests when the list is shown from the cache.
+    for (const id of ['b', 'c']) {
+      net.off(`GET policy-approvals/${id}`);
+      await visit(`/approvals/${id}`);
+    }
     await visit('/approvals');
-    await press(quick('a'));
     net.off(LIST);
     server.a = 'approved';
     await post('a/approve').reply(504);
     await tryInList('a');
-    expect(sent()).toEqual(['b/approve', 'a/approve']);
+    expect(sent()).toEqual(['a/approve']);
     serveList();
-    await net.last(LIST).reply(200, [dto('a', 'approved'), dto('b')]);
+    await net.last(LIST).reply(200, [dto('a', 'approved'), dto('b'), dto('c')]);
     await tryInList('a');
-    expect(sent()).toEqual(['b/approve', 'a/approve']);
+    expect(sent()).toEqual(['a/approve']);
+  });
+
+  it('a failure frees the row on a page that was idle when it arrived', async () => {
+    await open('a');
+    await press(quick('a'));
+    cleanup();
+    mount();
+    await flush();
+    expect(quick('a')()?.disabled).toBe(true);
+    await post('a/approve').reply(500);
+    expect(quick('a')()?.disabled).toBe(false);
+    await press(quick('a'));
+    expect(sent()).toEqual(['a/approve', 'a/approve']);
   });
 
   it('the module opened again: a list asked for before the answer does not count', async () => {
