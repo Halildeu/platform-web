@@ -1,4 +1,4 @@
-import { getShellServices, type ShellModuleLevel } from '../../app/services/shell-services';
+import { readManageGate } from '../../app/services/manage-gate';
 
 /**
  * WEB-014C / #922 S4b — frontend MANAGE gate for endpoint-admin mutating actions.
@@ -24,19 +24,5 @@ import { getShellServices, type ShellModuleLevel } from '../../app/services/shel
  *   - method absent / standalone / any throw → true
  */
 export function useManageGate(): boolean {
-  try {
-    const { auth } = getShellServices();
-    if (!auth) return true;
-    if (typeof auth.isSuperAdmin === 'function' && auth.isSuperAdmin()) {
-      return true;
-    }
-    if (typeof auth.getModuleLevel === 'function') {
-      const level: ShellModuleLevel = auth.getModuleLevel('ENDPOINT_ADMIN');
-      if (level === 'VIEW') return false;
-      return true;
-    }
-    return true;
-  } catch {
-    return true;
-  }
+  return readManageGate();
 }

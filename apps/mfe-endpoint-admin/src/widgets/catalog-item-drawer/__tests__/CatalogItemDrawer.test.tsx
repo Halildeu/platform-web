@@ -42,6 +42,14 @@ vi.mock('../../../app/services/shell-services', () => ({
   getShellServices: () => ({ auth: { isSuperAdmin: () => true } }),
 }));
 
+const sectionProps = vi.hoisted(() => [] as Array<Record<string, unknown>>);
+vi.mock('../UninstallSupportSection', () => ({
+  UninstallSupportSection: (props: Record<string, unknown>) => {
+    sectionProps.push(props);
+    return <div data-testid="uninstall-support-section" />;
+  },
+}));
+
 const { useGetCatalogItemQuery, useCreateCatalogItemMutation, useUpdateCatalogItemMutation } =
   await import('../../../app/services/endpointAdminApi');
 
@@ -68,7 +76,7 @@ const updateMutationDefault = [vi.fn(), { isLoading: false }] as const;
 
 beforeEach(() => {
   vi.mocked(useGetCatalogItemQuery).mockReturnValue({
-    data: undefined,
+    currentData: undefined,
     error: undefined,
     isFetching: false,
   } as never);
@@ -239,7 +247,7 @@ describe('CatalogItemDrawer — New mode', () => {
 describe('CatalogItemDrawer — Edit mode', () => {
   it('disables catalogItemId field in edit mode (immutable backend)', () => {
     vi.mocked(useGetCatalogItemQuery).mockReturnValue({
-      data: {
+      currentData: {
         id: 'uuid',
         catalogItemId: 'app-x',
         provider: 'WINGET',
@@ -263,7 +271,7 @@ describe('CatalogItemDrawer — Edit mode', () => {
       isFetching: false,
     } as never);
     renderDrawer({
-      mode: { kind: 'edit', catalogItemId: 'app-x' },
+      mode: { kind: 'edit', catalogItemId: 'app-x', catalogItemUuid: 'uuid' },
       open: true,
       canManage: true,
       onClose: vi.fn(),
@@ -275,7 +283,7 @@ describe('CatalogItemDrawer — Edit mode', () => {
 
   it('shows fail-closed unknown rule notice when normalizer returns unknown', () => {
     vi.mocked(useGetCatalogItemQuery).mockReturnValue({
-      data: {
+      currentData: {
         id: 'uuid',
         catalogItemId: 'legacy',
         provider: 'WINGET',
@@ -299,7 +307,7 @@ describe('CatalogItemDrawer — Edit mode', () => {
       isFetching: false,
     } as never);
     renderDrawer({
-      mode: { kind: 'edit', catalogItemId: 'legacy' },
+      mode: { kind: 'edit', catalogItemId: 'legacy', catalogItemUuid: 'uuid' },
       open: true,
       canManage: true,
       onClose: vi.fn(),
@@ -308,5 +316,66 @@ describe('CatalogItemDrawer — Edit mode', () => {
     expect(screen.getByText('endpointAdmin.catalog.drawer.unknownRule')).toBeInTheDocument();
     // Save button not rendered when unknown rule branch active.
     expect(screen.queryByTestId('catalog-item-drawer-save')).toBeNull();
+  });
+});
+
+// platform-web #922 — "edit form exposes no removal-support settings".
+describe('CatalogItemDrawer — uninstall-support section', () => {
+  const item = {
+    id: '11111111-1111-4111-8111-111111111111',
+    catalogItemId: 'app-x',
+    status: 'APPROVED',
+    provider: 'WINGET',
+    packageId: 'Vendor.AppX',
+    displayName: 'App X',
+    publisher: null,
+    detectionRule: { type: 'WINGET_PACKAGE', packageId: 'Vendor.AppX' },
+    riskTier: 'LOW',
+    enabled: true,
+    lastUpdatedAt: '2026-06-02T18:00:00Z',
+  };
+
+  beforeEach(() => {
+    sectionProps.length = 0;
+  });
+
+  it('edit mode exposes it for the row UUID, outside the metadata form', () => {
+    vi.mocked(useGetCatalogItemQuery).mockReturnValue({
+      currentData: item,
+      isFetching: false,
+    } as never);
+    renderDrawer({
+      mode: { kind: 'edit', catalogItemId: 'app-x', catalogItemUuid: item.id },
+      open: true,
+      canManage: true,
+      uninstallSupported: false,
+      onClose: vi.fn(),
+    });
+    // Not part of the PUT body: Save must neither carry nor imply it.
+    expect(screen.getByTestId('uninstall-support-section').closest('form')).toBeNull();
+    expect(sectionProps.at(-1)).toEqual({
+      catalogItemUuid: item.id,
+      status: 'APPROVED',
+      uninstallSupported: false,
+      canManage: true,
+    });
+  });
+
+  it('is absent in new mode and until the item has loaded', () => {
+    const { unmount } = renderDrawer({
+      mode: { kind: 'new' },
+      open: true,
+      canManage: true,
+      onClose: vi.fn(),
+    });
+    expect(screen.queryByTestId('uninstall-support-section')).toBeNull();
+    unmount();
+    renderDrawer({
+      mode: { kind: 'edit', catalogItemId: 'app-x', catalogItemUuid: item.id },
+      open: true,
+      canManage: true,
+      onClose: vi.fn(),
+    });
+    expect(screen.queryByTestId('uninstall-support-section')).toBeNull();
   });
 });

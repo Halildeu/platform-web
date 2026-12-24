@@ -1595,6 +1595,42 @@ const DICT_TR = {
   'endpointAdmin.catalog.error.badRequest': 'Geçersiz istek; alanları kontrol edin.',
   'endpointAdmin.catalog.error.generic': 'Kayıt sırasında bir hata oluştu.',
 
+  // platform-web #922 — catalog uninstall-support setting (maker-checker).
+  'endpointAdmin.catalog.uninstallSupport.heading': 'Kaldırma desteği',
+  'endpointAdmin.catalog.uninstallSupport.help':
+    'Bu ayar yukarıdaki formla kaydedilmez. Bir yönetici değişikliği önerir, farklı bir yönetici onaylar.',
+  'endpointAdmin.catalog.uninstallSupport.value.on':
+    'Açık: bu yazılım için kaldırma talebi oluşturulabilir.',
+  'endpointAdmin.catalog.uninstallSupport.value.off':
+    'Kapalı: bu yazılım için kaldırma talebi oluşturulamaz.',
+  'endpointAdmin.catalog.uninstallSupport.value.unknown': 'Mevcut değer sunucudan alınamadı.',
+  'endpointAdmin.catalog.uninstallSupport.loading': 'Bekleyen değişiklik önerileri yükleniyor…',
+  'endpointAdmin.catalog.uninstallSupport.loadError':
+    'Bekleyen değişiklik önerileri alınamadı; bu ayar şu an değiştirilemez.',
+  'endpointAdmin.catalog.uninstallSupport.notApproved':
+    'Bu ayar yalnız onaylı (APPROVED) katalog öğelerinde değiştirilebilir.',
+  'endpointAdmin.catalog.uninstallSupport.reasonLabel': 'Gerekçe',
+  'endpointAdmin.catalog.uninstallSupport.propose.on': 'Kaldırma desteğini açmayı öner',
+  'endpointAdmin.catalog.uninstallSupport.propose.off': 'Kaldırma desteğini kapatmayı öner',
+  'endpointAdmin.catalog.uninstallSupport.pending.on': 'Onay bekliyor: kaldırma desteği açılacak.',
+  'endpointAdmin.catalog.uninstallSupport.pending.off':
+    'Onay bekliyor: kaldırma desteği kapatılacak.',
+  'endpointAdmin.catalog.uninstallSupport.pending.proposedBy': 'Öneren:',
+  'endpointAdmin.catalog.uninstallSupport.ownRequest':
+    'Bu değişikliği siz önerdiniz; onayı farklı bir yönetici vermelidir.',
+  'endpointAdmin.catalog.uninstallSupport.approve': 'Onayla',
+  'endpointAdmin.catalog.uninstallSupport.reject': 'Reddet',
+  'endpointAdmin.catalog.uninstallSupport.rejectNeedsReason': 'Reddetmek için gerekçe girin.',
+  'endpointAdmin.catalog.uninstallSupport.done.proposed':
+    'Öneri kaydedildi; farklı bir yöneticinin onayı bekleniyor.',
+  'endpointAdmin.catalog.uninstallSupport.done.approved': 'Onaylandı; ayar uygulandı.',
+  'endpointAdmin.catalog.uninstallSupport.done.rejected': 'Öneri reddedildi; ayar değişmedi.',
+  'endpointAdmin.catalog.uninstallSupport.error.forbidden':
+    'İşleme izin verilmedi: kendi önerinizi onaylayamazsınız veya yönetim yetkiniz yok.',
+  'endpointAdmin.catalog.uninstallSupport.error.conflict':
+    'Öğenin veya önerinin durumu bu işleme uygun değil.',
+  'endpointAdmin.catalog.uninstallSupport.error.generic': 'Kaldırma desteği işlemi tamamlanamadı.',
+
   // AG-028 Phase 3 — Managed Uninstall (device drawer + approval page).
   // Catalog row uninstall action.
   'endpointAdmin.drawer.softwareCatalog.kaldir': 'Kaldır',
@@ -3387,6 +3423,46 @@ const DICT_EN: Record<keyof typeof DICT_TR, string> = {
   'endpointAdmin.catalog.error.validation': 'Server validation failed.',
   'endpointAdmin.catalog.error.badRequest': 'Invalid request — check the fields.',
   'endpointAdmin.catalog.error.generic': 'An error occurred while saving.',
+
+  // platform-web #922 — catalog uninstall-support setting (maker-checker).
+  'endpointAdmin.catalog.uninstallSupport.heading': 'Uninstall support',
+  'endpointAdmin.catalog.uninstallSupport.help':
+    'This setting is not saved with the form above. One administrator proposes the change and a different one approves it.',
+  'endpointAdmin.catalog.uninstallSupport.value.on':
+    'On: uninstall requests can be created for this software.',
+  'endpointAdmin.catalog.uninstallSupport.value.off':
+    'Off: uninstall requests cannot be created for this software.',
+  'endpointAdmin.catalog.uninstallSupport.value.unknown':
+    'The server did not return the current value.',
+  'endpointAdmin.catalog.uninstallSupport.loading': 'Loading pending change requests…',
+  'endpointAdmin.catalog.uninstallSupport.loadError':
+    'Could not load pending change requests; this setting cannot be changed right now.',
+  'endpointAdmin.catalog.uninstallSupport.notApproved':
+    'This setting can only be changed on APPROVED catalog items.',
+  'endpointAdmin.catalog.uninstallSupport.reasonLabel': 'Reason',
+  'endpointAdmin.catalog.uninstallSupport.propose.on': 'Propose turning uninstall support on',
+  'endpointAdmin.catalog.uninstallSupport.propose.off': 'Propose turning uninstall support off',
+  'endpointAdmin.catalog.uninstallSupport.pending.on':
+    'Waiting for approval: uninstall support will be turned on.',
+  'endpointAdmin.catalog.uninstallSupport.pending.off':
+    'Waiting for approval: uninstall support will be turned off.',
+  'endpointAdmin.catalog.uninstallSupport.pending.proposedBy': 'Proposed by:',
+  'endpointAdmin.catalog.uninstallSupport.ownRequest':
+    'You proposed this change; a different administrator must approve it.',
+  'endpointAdmin.catalog.uninstallSupport.approve': 'Approve',
+  'endpointAdmin.catalog.uninstallSupport.reject': 'Reject',
+  'endpointAdmin.catalog.uninstallSupport.rejectNeedsReason': 'Enter a reason to reject.',
+  'endpointAdmin.catalog.uninstallSupport.done.proposed':
+    'Proposal recorded; waiting for a different administrator to approve it.',
+  'endpointAdmin.catalog.uninstallSupport.done.approved': 'Approved; the setting has been applied.',
+  'endpointAdmin.catalog.uninstallSupport.done.rejected':
+    'Proposal rejected; the setting was not changed.',
+  'endpointAdmin.catalog.uninstallSupport.error.forbidden':
+    'Not allowed: you cannot approve your own proposal, or you lack manage permission.',
+  'endpointAdmin.catalog.uninstallSupport.error.conflict':
+    'The item or the proposal is not in a state that allows this action.',
+  'endpointAdmin.catalog.uninstallSupport.error.generic':
+    'The uninstall-support action could not be completed.',
 
   // AG-028 Phase 3 — Managed Uninstall (DICT_EN parity).
   'endpointAdmin.drawer.softwareCatalog.kaldir': 'Uninstall',
