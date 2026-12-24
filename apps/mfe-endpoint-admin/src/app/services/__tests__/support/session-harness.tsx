@@ -121,11 +121,19 @@ export function installNetwork() {
   };
 }
 
-/** Several rounds: a component only mounts (and starts its query) between them. */
+/**
+ * Several rounds: a component only mounts (and starts its query) between them.
+ * A round lasts a fixed time, not a number of timers: RTK Query tells its hooks
+ * about an answer up to a frame later, and a 1 ms timer takes 1 ms on Linux but
+ * about 15 ms on Windows.
+ */
+const ROUND_MS = 40;
 export async function flush() {
   for (let round = 0; round < 4; round += 1) {
     await act(async () => {
-      for (let i = 0; i < 4; i += 1) await new Promise((r) => setTimeout(r, 1));
+      const end = performance.now() + ROUND_MS;
+      do await new Promise((r) => setTimeout(r, 1));
+      while (performance.now() < end);
     });
   }
 }
