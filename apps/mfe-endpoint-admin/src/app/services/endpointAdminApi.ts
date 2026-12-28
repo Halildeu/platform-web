@@ -6,6 +6,7 @@ import {
 } from '@reduxjs/toolkit/query/react';
 import type { BaseQueryFn, FetchArgs, FetchBaseQueryError } from '@reduxjs/toolkit/query/react';
 import { getShellServices } from './shell-services';
+import { withinSession } from './session-context';
 import { unwrapRequestFetchFn } from './unwrap-request-fetch-fn';
 import {
   useEndpointAdminDispatch,
@@ -122,6 +123,7 @@ import type {
   AdminCatalogItemRequest,
   AdminCatalogItemResponse,
   AdminCatalogItemSummary,
+  CatalogUninstallSettingsChange,
   ListCatalogItemsArgs,
   SpringPage,
 } from '../../entities/endpoint-software-catalog/types';
@@ -316,9 +318,19 @@ function gridAuthHeaders(): Record<string, string> {
  * {@code new Request(...)} wrapper drops headers on the testai wire — see
  * {@link rawBaseQuery} doc).
  */
-export async function queryDevices(
-  request: DeviceGridQueryRequest,
-): Promise<DeviceGridQueryResponse> {
+export function queryDevices(request: DeviceGridQueryRequest): Promise<DeviceGridQueryResponse> {
+  return withinSession(() => fetchDevices(request), gridSessionChanged);
+}
+
+/** The rows or file belong to an identity that is no longer signed in. */
+function gridSessionChanged(): never {
+  throw new DeviceGridExportError({
+    code: 'SESSION_CHANGED',
+    message: 'the session changed while the request was running',
+  });
+}
+
+async function fetchDevices(request: DeviceGridQueryRequest): Promise<DeviceGridQueryResponse> {
   const res = await fetch(`${resolveBaseUrl()}${GRID_BASE}/query`, {
     method: 'POST',
     headers: gridAuthHeaders(),
@@ -352,7 +364,13 @@ export async function queryDevices(
  * structured {@code code}/{@code limit} (e.g. {@code EXPORT_ROW_LIMIT_EXCEEDED})
  * on a non-2xx so the caller can branch.
  */
-export async function exportDevices(
+export function exportDevices(
+  args: DeviceGridExportArgs,
+): Promise<{ blob: Blob; filename: string }> {
+  return withinSession(() => fetchDeviceExport(args), gridSessionChanged);
+}
+
+async function fetchDeviceExport(
   args: DeviceGridExportArgs,
 ): Promise<{ blob: Blob; filename: string }> {
   const res = await fetch(`${resolveBaseUrl()}${GRID_BASE}/export`, {
@@ -401,6 +419,13 @@ const rawBaseQuery: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError
   },
 });
 
+/** Answers asked for by a previous user or tenant do not reach the cache. */
+const sessionBaseQuery: typeof rawBaseQuery = (args, api, extraOptions) =>
+  withinSession(
+    async () => rawBaseQuery(args, api, extraOptions),
+    () => ({ error: { status: 'CUSTOM_ERROR', error: 'SESSION_CHANGED' } }),
+  );
+
 /**
  * Custom `createApi` that wires React hooks to the MFE-local explicit
  * Redux context. This bypasses the default `ReactReduxContext`
@@ -426,7 +451,7 @@ const createApi = buildCreateApi(
 
 export const endpointAdminApi = createApi({
   reducerPath: 'endpointAdminApi',
-  baseQuery: rawBaseQuery,
+  baseQuery: sessionBaseQuery,
   tagTypes: [
     'AgentStatus',
     'EndpointDevice',
@@ -448,6 +473,7 @@ export const endpointAdminApi = createApi({
     'EndpointComplianceGap',
     'CompliancePolicyItem',
     'EndpointSoftwareCatalog',
+    'EndpointCatalogUninstallSettings',
     'EndpointInstallAudit',
     'EndpointUninstallRequest',
     'EndpointUninstallAudit',
@@ -1572,6 +1598,76 @@ export const endpointAdminApi = createApi({
       ],
     }),
     /**
+     * platform-web #922 — uninstall-flag change requests of one catalog row.
+     *   gateway /api/v1/endpoint-admin/catalog-items/{uuid}/uninstall-settings-change
+     *   → service /api/v1/admin/catalog-items/{uuid}/uninstall-settings-change
+     *   GET: VIEWER; propose / approve / reject: MANAGER.
+     *
+     * `{uuid}` is the row id, unlike the slug-keyed catalog endpoints above.
+     *  - 403 → approver is the proposer, or caller lacks MANAGE
+     *  - 409 → item not APPROVED, value already set, or a request is open
+     *
+     * Approving applies the flag in the same transaction, so it also
+     * refetches the catalog list that carries `uninstallSupported`.
+     */
+    listCatalogUninstallSettingsChanges: builder.query<CatalogUninstallSettingsChange[], string>({
+      query: (catalogItemUuid) => ({
+        url: `/endpoint-admin/catalog-items/${encodeURIComponent(
+          catalogItemUuid,
+        )}/uninstall-settings-change`,
+        method: 'GET',
+      }),
+      providesTags: (_res, _err, catalogItemUuid) => [
+        { type: 'EndpointCatalogUninstallSettings' as const, id: catalogItemUuid },
+      ],
+    }),
+    proposeCatalogUninstallSupport: builder.mutation<
+      CatalogUninstallSettingsChange,
+      { catalogItemUuid: string; newValue: boolean; reason?: string }
+    >({
+      query: ({ catalogItemUuid, newValue, reason }) => ({
+        url: `/endpoint-admin/catalog-items/${encodeURIComponent(
+          catalogItemUuid,
+        )}/uninstall-settings-change`,
+        method: 'POST',
+        body: { field: 'UNINSTALL_SUPPORTED', newValue, ...(reason ? { reason } : {}) },
+      }),
+      invalidatesTags: (_res, _err, { catalogItemUuid }) => [
+        { type: 'EndpointCatalogUninstallSettings' as const, id: catalogItemUuid },
+      ],
+    }),
+    approveCatalogUninstallSettingsChange: builder.mutation<
+      CatalogUninstallSettingsChange,
+      { catalogItemUuid: string; requestId: string; reason?: string }
+    >({
+      query: ({ catalogItemUuid, requestId, reason }) => ({
+        url: `/endpoint-admin/catalog-items/${encodeURIComponent(
+          catalogItemUuid,
+        )}/uninstall-settings-change/${encodeURIComponent(requestId)}/approve`,
+        method: 'POST',
+        body: reason ? { reason } : {},
+      }),
+      invalidatesTags: (_res, _err, { catalogItemUuid }) => [
+        { type: 'EndpointCatalogUninstallSettings' as const, id: catalogItemUuid },
+        { type: 'EndpointSoftwareCatalog' as const, id: 'LIST' },
+      ],
+    }),
+    rejectCatalogUninstallSettingsChange: builder.mutation<
+      CatalogUninstallSettingsChange,
+      { catalogItemUuid: string; requestId: string; rejectReason: string }
+    >({
+      query: ({ catalogItemUuid, requestId, rejectReason }) => ({
+        url: `/endpoint-admin/catalog-items/${encodeURIComponent(
+          catalogItemUuid,
+        )}/uninstall-settings-change/${encodeURIComponent(requestId)}/reject`,
+        method: 'POST',
+        body: { rejectReason },
+      }),
+      invalidatesTags: (_res, _err, { catalogItemUuid }) => [
+        { type: 'EndpointCatalogUninstallSettings' as const, id: catalogItemUuid },
+      ],
+    }),
+    /**
      * WEB-014D — Install preflight (BE-021A read-only decision).
      *   gateway GET /api/v1/endpoint-admin/endpoint-devices/{deviceId}/install-preflight
      *           ?catalogItemId={slug}
@@ -2162,6 +2258,10 @@ export const {
   useGetCatalogItemQuery,
   useCreateCatalogItemMutation,
   useUpdateCatalogItemMutation,
+  useListCatalogUninstallSettingsChangesQuery,
+  useProposeCatalogUninstallSupportMutation,
+  useApproveCatalogUninstallSettingsChangeMutation,
+  useRejectCatalogUninstallSettingsChangeMutation,
   useGetInstallPreflightQuery,
   useCreateInstallMutation,
   useListInstallAuditsQuery,

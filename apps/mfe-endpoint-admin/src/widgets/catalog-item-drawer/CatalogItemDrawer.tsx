@@ -5,6 +5,8 @@ import {
   useCreateCatalogItemMutation,
   useUpdateCatalogItemMutation,
 } from '../../app/services/endpointAdminApi';
+import { readManageGate } from '../../app/services/manage-gate';
+import { readSessionKey, recheckSession } from '../../app/services/session-context';
 import { useEndpointAdminI18n } from '../../i18n';
 import type {
   AdminCatalogItemRequest,
@@ -15,6 +17,7 @@ import type {
 } from '../../entities/endpoint-software-catalog/types';
 import { normalizeDetectionRule } from '../../entities/endpoint-software-catalog/types';
 import { DetectionRuleEditor } from './DetectionRuleEditor';
+import { UninstallSupportSection } from './UninstallSupportSection';
 
 /**
  * Path C3 — Unified CatalogItemDrawer (Codex thread 019e8982 iter-2
@@ -37,12 +40,17 @@ import { DetectionRuleEditor } from './DetectionRuleEditor';
  * on backend 403.
  */
 
-export type CatalogItemDrawerMode = { kind: 'new' } | { kind: 'edit'; catalogItemId: string };
+export type CatalogItemDrawerMode =
+  | { kind: 'new' }
+  /** Both ids of the selected list row; the loaded record must match them. */
+  | { kind: 'edit'; catalogItemId: string; catalogItemUuid: string };
 
 export interface CatalogItemDrawerProps {
   mode: CatalogItemDrawerMode;
   open: boolean;
   canManage: boolean;
+  /** Live list-row value; the single-item DTO does not carry the flag. */
+  uninstallSupported?: boolean;
   onClose: () => void;
   onSaved?: (item: AdminCatalogItemResponse) => void;
 }
@@ -108,6 +116,7 @@ export const CatalogItemDrawer: React.FC<CatalogItemDrawerProps> = ({
   mode,
   open,
   canManage,
+  uninstallSupported,
   onClose,
   onSaved,
 }) => {
@@ -117,12 +126,23 @@ export const CatalogItemDrawer: React.FC<CatalogItemDrawerProps> = ({
 
   const fetchSkip = !open || !isEdit;
   const {
-    data,
+    currentData,
     error: fetchError,
     isFetching,
   } = useGetCatalogItemQuery(editId, {
     skip: fetchSkip,
   });
+  // The selected record, or nothing: never the last one that happened to load,
+  // one whose reload is running or failed, or one with another identity.
+  const data =
+    mode.kind === 'edit' &&
+    !isFetching &&
+    !fetchError &&
+    currentData?.catalogItemId === mode.catalogItemId &&
+    currentData.id === mode.catalogItemUuid
+      ? currentData
+      : undefined;
+  const mismatch = isEdit && !isFetching && !fetchError && Boolean(currentData) && !data;
 
   const [createCatalogItem, createState] = useCreateCatalogItemMutation();
   const [updateCatalogItem, updateState] = useUpdateCatalogItemMutation();
@@ -130,6 +150,11 @@ export const CatalogItemDrawer: React.FC<CatalogItemDrawerProps> = ({
   const [form, setForm] = React.useState<FormState>(DEFAULT_FORM);
   const [unknownRule, setUnknownRule] = React.useState<AdminCatalogItemResponse | null>(null);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
+
+  // Form and record belong to this user and tenant — compared again on save.
+  const [openedFor] = React.useState(readSessionKey);
+  // Opening it over a list of an earlier session makes the page start over.
+  React.useEffect(recheckSession, []);
 
   // Reset on open/mode flip.
   React.useEffect(() => {
@@ -159,7 +184,7 @@ export const CatalogItemDrawer: React.FC<CatalogItemDrawerProps> = ({
   const saveDisabled =
     !canManage ||
     unknownRule !== null ||
-    isFetching ||
+    (isEdit && !data) ||
     createState.isLoading ||
     updateState.isLoading ||
     form.catalogItemId.length === 0 ||
@@ -168,6 +193,14 @@ export const CatalogItemDrawer: React.FC<CatalogItemDrawerProps> = ({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (saveDisabled) return;
+    // What was rendered does not count here: a changed session or permission may
+    // not have been announced yet, and the request would carry the new token.
+    if (!readManageGate() || readSessionKey() !== openedFor) {
+      setSubmitError(t('endpointAdmin.catalog.error.forbidden'));
+      recheckSession();
+      return;
+    }
     setSubmitError(null);
     const body = buildRequest(form);
     try {
@@ -229,12 +262,12 @@ export const CatalogItemDrawer: React.FC<CatalogItemDrawerProps> = ({
       {isEdit && isFetching && (
         <p className="catalog-item-drawer__status">{t('endpointAdmin.catalog.drawer.loading')}</p>
       )}
-      {fetchError && (
+      {(fetchError || mismatch) && (
         <p className="catalog-item-drawer__status catalog-item-drawer__status--error">
           {t('endpointAdmin.catalog.error.fetch')}
         </p>
       )}
-      {unknownRule && (
+      {unknownRule && !fetchError && (
         <section className="catalog-item-drawer__unknown" data-testid="catalog-item-drawer-unknown">
           <p className="catalog-item-drawer__status catalog-item-drawer__status--warn">
             {t('endpointAdmin.catalog.drawer.unknownRule')}
@@ -244,7 +277,7 @@ export const CatalogItemDrawer: React.FC<CatalogItemDrawerProps> = ({
           </pre>
         </section>
       )}
-      {!unknownRule && (
+      {!unknownRule && !fetchError && !mismatch && (
         <form className="catalog-item-drawer__form" onSubmit={handleSubmit}>
           <label>
             {t('endpointAdmin.catalog.field.catalogItemId')}
@@ -352,6 +385,15 @@ export const CatalogItemDrawer: React.FC<CatalogItemDrawerProps> = ({
             </button>
           </footer>
         </form>
+      )}
+      {isEdit && data && (
+        <UninstallSupportSection
+          key={data.id}
+          catalogItemUuid={data.id}
+          status={data.status}
+          uninstallSupported={uninstallSupported}
+          canManage={canManage}
+        />
       )}
     </aside>
   );

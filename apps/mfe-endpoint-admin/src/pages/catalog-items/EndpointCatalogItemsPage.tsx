@@ -1,6 +1,7 @@
 import React from 'react';
 
 import { useListCatalogItemsQuery } from '../../app/services/endpointAdminApi';
+import { useSessionKey } from '../../app/services/session-context';
 import { useEndpointAdminI18n } from '../../i18n';
 import type {
   AdminCatalogItemSummary,
@@ -56,7 +57,10 @@ function riskBadgeClass(tier: CatalogRiskTier): string {
   }
 }
 
-export const EndpointCatalogItemsPage: React.FC = () => {
+/** An open drawer belongs to the user and tenant it was opened under. */
+export const EndpointCatalogItemsPage: React.FC = () => <CatalogItems key={useSessionKey()} />;
+
+const CatalogItems: React.FC = () => {
   const { t } = useEndpointAdminI18n();
   const canManage = useManageGate();
   const manageHintId = React.useId();
@@ -70,10 +74,20 @@ export const EndpointCatalogItemsPage: React.FC = () => {
     size: DEFAULT_PAGE_SIZE,
     ...(statusFilter !== 'ALL' ? { status: statusFilter } : {}),
   };
-  const { data, error, isLoading, isFetching, refetch } = useListCatalogItemsQuery(queryArgs);
+  const { data, currentData, error, isLoading, isFetching, refetch } =
+    useListCatalogItemsQuery(queryArgs);
 
   const stale = isLoading || isFetching;
   const items: AdminCatalogItemSummary[] = data?.content ?? [];
+  // `data` survives a failed or running reload; the drawer may only act on a
+  // value the list currently vouches for, on the very row that was opened.
+  const drawerRow =
+    drawerMode?.kind === 'edit' && !error && !isFetching
+      ? currentData?.content.find(
+          (it) =>
+            it.id === drawerMode.catalogItemUuid && it.catalogItemId === drawerMode.catalogItemId,
+        )
+      : undefined;
 
   return (
     <div className="catalog-items" data-testid="endpoint-catalog-items-page">
@@ -140,7 +154,13 @@ export const EndpointCatalogItemsPage: React.FC = () => {
               items.map((it) => (
                 <tr
                   key={it.id}
-                  onClick={() => setDrawerMode({ kind: 'edit', catalogItemId: it.catalogItemId })}
+                  onClick={() =>
+                    setDrawerMode({
+                      kind: 'edit',
+                      catalogItemId: it.catalogItemId,
+                      catalogItemUuid: it.id,
+                    })
+                  }
                   tabIndex={0}
                   data-testid={`catalog-items-row-${it.catalogItemId}`}
                 >
@@ -182,10 +202,15 @@ export const EndpointCatalogItemsPage: React.FC = () => {
       )}
       {drawerMode && (
         <CatalogItemDrawer
+          // One drawer instance per record: form, typed reasons and late
+          // results of the previous record go away with it.
+          key={drawerMode.kind === 'edit' ? drawerMode.catalogItemUuid : 'new'}
           mode={drawerMode}
           open
           canManage={canManage}
-          onClose={() => setDrawerMode(null)}
+          uninstallSupported={drawerRow?.uninstallSupported}
+          // A save that finishes late closes its own drawer only.
+          onClose={() => setDrawerMode((current) => (current === drawerMode ? null : current))}
         />
       )}
     </div>
