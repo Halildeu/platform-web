@@ -81,7 +81,7 @@ describe('endpointAdminApi policy approvals — wire contract', () => {
     },
   );
 
-  it('a decision refetches the list', async () => {
+  it('a decision does not reread by itself: the open page does, whichever store it has', async () => {
     const { calls, store } = setup([]);
     const sub = store.dispatch(endpointAdminApi.endpoints.listPolicyApprovals.initiate());
     await sub;
@@ -92,9 +92,8 @@ describe('endpointAdminApi policy approvals — wire contract', () => {
         actor,
       }),
     );
-    await vi.waitFor(() =>
-      expect(calls.filter((c) => c.method === 'GET' && c.path === BASE)).toHaveLength(2),
-    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(calls.map((c) => c.method)).toEqual(['GET', 'POST']);
     sub.unsubscribe();
   });
 });

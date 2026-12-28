@@ -52,6 +52,7 @@ const Inbox: React.FC = () => {
     error: loadError,
     isLoading,
     isFetching,
+    requestId,
     refetch,
   } = useListPolicyApprovalsQuery();
   const {
@@ -64,6 +65,7 @@ const Inbox: React.FC = () => {
   } = usePolicyApprovalDecisions(
     loadError ? undefined : currentData,
     !isFetching && !loadError,
+    requestId,
     refetch,
   );
   const find = (id: string) => data?.find((request) => request.id === id);

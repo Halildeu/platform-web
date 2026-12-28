@@ -16,9 +16,9 @@ import {
   makeStore,
   press,
   session,
-  startSession,
   WithStore,
 } from '../../../app/services/__tests__/support/session-harness';
+import { startSession } from '../../../app/services/__tests__/support/own-company';
 import { tokenFor } from '../../../app/services/__tests__/support/token';
 
 vi.mock('../../../i18n', () => ({ useEndpointAdminI18n: () => ({ t: (k: string) => k }) }));

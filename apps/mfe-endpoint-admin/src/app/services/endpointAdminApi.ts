@@ -8,6 +8,7 @@ import type { BaseQueryFn, FetchArgs, FetchBaseQueryError } from '@reduxjs/toolk
 import { getShellServices } from './shell-services';
 import { withinSession } from './session-context';
 import { unwrapRequestFetchFn } from './unwrap-request-fetch-fn';
+import { noteRead } from './policyDecisionLedger';
 import {
   useEndpointAdminDispatch,
   useEndpointAdminSelector,
@@ -513,6 +514,7 @@ export const endpointAdminApi = createApi({
       transformResponse: (response: PolicyChangeApproval[]) =>
         response.map(normalizePolicyApproval),
       providesTags: [{ type: 'EndpointPolicyApproval' as const, id: 'LIST' }],
+      onQueryStarted: (_arg, { requestId }) => noteRead(requestId),
     }),
     getPolicyApproval: builder.query<PolicyChangeApproval, string>({
       query: (id) => ({
@@ -521,17 +523,16 @@ export const endpointAdminApi = createApi({
       }),
       transformResponse: normalizePolicyApproval,
       providesTags: (_res, _err, id) => [{ type: 'EndpointPolicyApproval' as const, id }],
+      onQueryStarted: (_arg, { requestId }) => noteRead(requestId),
     }),
+    // Invalidates nothing: a tag reaches one store, and waits for its open
+    // requests. What an answer outdates is kept in `policyDecisionLedger`.
     decidePolicyApproval: builder.mutation<PolicyChangeApproval, DecidePolicyApprovalArgs>({
       query: ({ id, decision, ...body }) => ({
         url: `/endpoint-admin/policy-approvals/${encodeURIComponent(id)}/${decision}`,
         method: 'POST',
         body,
       }),
-      invalidatesTags: (_res, _err, { id }) => [
-        { type: 'EndpointPolicyApproval' as const, id },
-        { type: 'EndpointPolicyApproval' as const, id: 'LIST' },
-      ],
     }),
     /**
      * Backend: `AdminEndpointDeviceController.listDevices` —

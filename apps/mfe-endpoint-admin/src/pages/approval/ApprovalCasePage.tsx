@@ -43,6 +43,7 @@ const ApprovalCase: React.FC<{ requestId: string }> = ({ requestId }) => {
     error: loadError,
     isFetching,
     fulfilledTimeStamp,
+    requestId: readId,
     refetch,
   } = useGetPolicyApprovalQuery(requestId, { skip: !requestId, refetchOnMountOrArgChange: true });
   // The addressed request or nothing — not the last one that loaded, nor one
@@ -50,7 +51,7 @@ const ApprovalCase: React.FC<{ requestId: string }> = ({ requestId }) => {
   const loaded =
     !isFetching && !loadError && currentData?.id === requestId ? currentData : undefined;
   const { requests, currentUser, getEligibilityReasons, decide, busy, outcome } =
-    usePolicyApprovalDecisions(loaded && [loaded], Boolean(loaded), refetch);
+    usePolicyApprovalDecisions(loaded && [loaded], Boolean(loaded), readId, refetch);
   const request = requests?.[0];
 
   if (isFetching) {
