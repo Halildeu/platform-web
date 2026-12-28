@@ -51,7 +51,7 @@ export const ENDPOINT_ADMIN_ROUTES: readonly EndpointAdminRoute[] = [
     path: 'approvals',
     scope: 'fleet',
     discoverable: false,
-    note: 'Mock actor + localStorage policy-approval pilot, not the real backend maker-checker queue — deferred to slice S3.',
+    note: 'Reads and decides against the backend, but proposing, delegating and high-risk approval still wait on slice S3 decisions.',
   },
   // platform-web#982 — the inverse of the row above: a real, server-enforced
   // dual-control queue (BE-017) that had no entry point at all, so the four

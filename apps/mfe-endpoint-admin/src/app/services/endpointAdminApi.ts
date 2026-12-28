@@ -6,12 +6,18 @@ import {
 } from '@reduxjs/toolkit/query/react';
 import type { BaseQueryFn, FetchArgs, FetchBaseQueryError } from '@reduxjs/toolkit/query/react';
 import { getShellServices } from './shell-services';
+import { withinSession } from './session-context';
 import { unwrapRequestFetchFn } from './unwrap-request-fetch-fn';
+import { noteRead } from './policyDecisionLedger';
 import {
   useEndpointAdminDispatch,
   useEndpointAdminSelector,
   useEndpointAdminStore,
 } from './redux-context';
+import type {
+  DecidePolicyApprovalArgs,
+  PolicyChangeApproval,
+} from '../../entities/endpoint-policy-approval/types';
 import type { EndpointAgentServiceStatus } from '../../entities/endpoint-agent-status/types';
 import type {
   DeviceLifecycleArgs,
@@ -316,9 +322,19 @@ function gridAuthHeaders(): Record<string, string> {
  * {@code new Request(...)} wrapper drops headers on the testai wire — see
  * {@link rawBaseQuery} doc).
  */
-export async function queryDevices(
-  request: DeviceGridQueryRequest,
-): Promise<DeviceGridQueryResponse> {
+export function queryDevices(request: DeviceGridQueryRequest): Promise<DeviceGridQueryResponse> {
+  return withinSession(() => fetchDevices(request), gridSessionChanged);
+}
+
+/** The rows or file belong to an identity that is no longer signed in. */
+function gridSessionChanged(): never {
+  throw new DeviceGridExportError({
+    code: 'SESSION_CHANGED',
+    message: 'the session changed while the request was running',
+  });
+}
+
+async function fetchDevices(request: DeviceGridQueryRequest): Promise<DeviceGridQueryResponse> {
   const res = await fetch(`${resolveBaseUrl()}${GRID_BASE}/query`, {
     method: 'POST',
     headers: gridAuthHeaders(),
@@ -352,7 +368,13 @@ export async function queryDevices(
  * structured {@code code}/{@code limit} (e.g. {@code EXPORT_ROW_LIMIT_EXCEEDED})
  * on a non-2xx so the caller can branch.
  */
-export async function exportDevices(
+export function exportDevices(
+  args: DeviceGridExportArgs,
+): Promise<{ blob: Blob; filename: string }> {
+  return withinSession(() => fetchDeviceExport(args), gridSessionChanged);
+}
+
+async function fetchDeviceExport(
   args: DeviceGridExportArgs,
 ): Promise<{ blob: Blob; filename: string }> {
   const res = await fetch(`${resolveBaseUrl()}${GRID_BASE}/export`, {
@@ -401,6 +423,13 @@ const rawBaseQuery: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError
   },
 });
 
+/** Answers asked for by a previous user or tenant do not reach the cache. */
+const sessionBaseQuery: typeof rawBaseQuery = (args, api, extraOptions) =>
+  withinSession(
+    async () => rawBaseQuery(args, api, extraOptions),
+    () => ({ error: { status: 'CUSTOM_ERROR', error: 'SESSION_CHANGED' } }),
+  );
+
 /**
  * Custom `createApi` that wires React hooks to the MFE-local explicit
  * Redux context. This bypasses the default `ReactReduxContext`
@@ -424,9 +453,16 @@ const createApi = buildCreateApi(
   }),
 );
 
+/** The backend omits null lists; the approval components require arrays. */
+const normalizePolicyApproval = (dto: PolicyChangeApproval): PolicyChangeApproval => ({
+  ...dto,
+  currentApprovers: dto.currentApprovers ?? [],
+  history: dto.history ?? [],
+});
+
 export const endpointAdminApi = createApi({
   reducerPath: 'endpointAdminApi',
-  baseQuery: rawBaseQuery,
+  baseQuery: sessionBaseQuery,
   tagTypes: [
     'AgentStatus',
     'EndpointDevice',
@@ -456,11 +492,47 @@ export const endpointAdminApi = createApi({
     'EndpointSoftwareBundle',
     'EndpointMaintenanceToken',
     'EndpointDisplayPolicy',
+    'EndpointPolicyApproval',
   ] as const,
   endpoints: (builder) => ({
     getAgentStatus: builder.query<EndpointAgentServiceStatus, void>({
       query: () => ({ url: '/endpoint-agents/status', method: 'GET' }),
       providesTags: ['AgentStatus'],
+    }),
+    /**
+     * platform-web #922 S3 — policy-change approvals.
+     *   gateway /api/v1/endpoint-admin/policy-approvals
+     *   → service /api/v1/admin/policy-approvals
+     *   GET: VIEWER; decisions: MANAGER.
+     *
+     *  - 400 → `actor.id` is not the authenticated subject, or reason missing
+     *  - 403 → proposer deciding on their own request, or no MANAGE
+     *  - 409 → request already closed or expired
+     */
+    listPolicyApprovals: builder.query<PolicyChangeApproval[], void>({
+      query: () => ({ url: '/endpoint-admin/policy-approvals', method: 'GET' }),
+      transformResponse: (response: PolicyChangeApproval[]) =>
+        response.map(normalizePolicyApproval),
+      providesTags: [{ type: 'EndpointPolicyApproval' as const, id: 'LIST' }],
+      onQueryStarted: (_arg, { requestId }) => noteRead(requestId),
+    }),
+    getPolicyApproval: builder.query<PolicyChangeApproval, string>({
+      query: (id) => ({
+        url: `/endpoint-admin/policy-approvals/${encodeURIComponent(id)}`,
+        method: 'GET',
+      }),
+      transformResponse: normalizePolicyApproval,
+      providesTags: (_res, _err, id) => [{ type: 'EndpointPolicyApproval' as const, id }],
+      onQueryStarted: (_arg, { requestId }) => noteRead(requestId),
+    }),
+    // Invalidates nothing: a tag reaches one store, and waits for its open
+    // requests. What an answer outdates is kept in `policyDecisionLedger`.
+    decidePolicyApproval: builder.mutation<PolicyChangeApproval, DecidePolicyApprovalArgs>({
+      query: ({ id, decision, ...body }) => ({
+        url: `/endpoint-admin/policy-approvals/${encodeURIComponent(id)}/${decision}`,
+        method: 'POST',
+        body,
+      }),
     }),
     /**
      * Backend: `AdminEndpointDeviceController.listDevices` —
@@ -2128,6 +2200,9 @@ export const endpointAdminApi = createApi({
 });
 
 export const {
+  useListPolicyApprovalsQuery,
+  useGetPolicyApprovalQuery,
+  useDecidePolicyApprovalMutation,
   useGetAgentStatusQuery,
   useListEndpointDevicesQuery,
   useGetEndpointDeviceQuery,
