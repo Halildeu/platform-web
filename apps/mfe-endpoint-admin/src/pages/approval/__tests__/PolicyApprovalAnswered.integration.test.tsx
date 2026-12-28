@@ -245,6 +245,7 @@ describe('B-04 — the module was opened again before the answer', () => {
     expect(reads('policy-approvals/a')).toBe(2);
     await press(button('Onayla'));
     await press(inDialog('Onayla'));
+    expect(sent()).toEqual(Array(posts).fill('a/approve'));
     await visit('/approvals');
     await tryInList('a');
     expect(sent()).toEqual(Array(posts).fill('a/approve'));
@@ -327,8 +328,29 @@ describe('B-04 — the same store', () => {
       { wrapper: ({ children }) => <WithStore store={makeStore()}>{children}</WithStore> },
     );
     expect(reload).toHaveBeenCalled();
-    await act(() => result.current.decide([{ id: 'b', decision: 'approve' }]));
+    act(() => void result.current.decide([{ id: 'b', decision: 'approve' }]));
+    await flush();
     expect(sent()).toEqual(['a/approve']);
+  });
+
+  // The store may report the start and the end of a quick read as one change.
+  it('a reload that is outdated itself is followed by another one', async () => {
+    await open('a');
+    await press(quick('a'));
+    await post('a/approve').reply(200, dto('a', 'approved'));
+    const reload = vi.fn();
+    const { rerender } = renderHook(
+      ({ readId }) => usePolicyApprovalDecisions([dto('b') as never], true, readId, reload),
+      {
+        initialProps: { readId: 'read-before' },
+        wrapper: ({ children }) => <WithStore store={makeStore()}>{children}</WithStore>,
+      },
+    );
+    expect(reload).toHaveBeenCalledTimes(1);
+    rerender({ readId: 'outdated-as-well' });
+    expect(reload).toHaveBeenCalledTimes(2);
+    rerender({ readId: 'outdated-as-well' });
+    expect(reload).toHaveBeenCalledTimes(2);
   });
 
   it('reads the list once per answer, and not for an open page without one', async () => {
@@ -346,15 +368,22 @@ describe('B-04 — the same store', () => {
 });
 
 describe('B-04 — another session', () => {
+  const otherUser = { sub: 'admin-c', org_id: 'o-1' };
+  const otherOrganization = { sub: 'admin-b', org_id: 'o-2' };
   it.each([
-    ['user', { sub: 'admin-c', org_id: 'o-1' }],
-    ['organization', { sub: 'admin-b', org_id: 'o-2' }],
-  ])('what the previous %s closed says nothing here; the server does', async (_what, claims) => {
+    ['user', 'before', otherUser],
+    ['user', 'after', otherUser],
+    ['organization', 'before', otherOrganization],
+    ['organization', 'after', otherOrganization],
+  ])('what the previous %s decided, answered %s the change', async (_what, when, claims) => {
     await open('a');
     await press(quick('a'));
+    const answer = () => post('a/approve').reply(200, dto('a', 'approved'));
+    if (when === 'before') await answer();
     session.switchTo(claims);
     await flush();
-    await post('a/approve').reply(200, dto('a', 'approved'));
+    if (when === 'after') await answer();
+    // Says nothing here; the server does, and it still has the request open.
     await press(quick('a'));
     expect(sent()).toEqual(['a/approve', 'a/approve']);
     expect(post('a/approve', 1).auth).toBe(`Bearer ${session.token}`);

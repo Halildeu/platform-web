@@ -101,10 +101,11 @@ export function usePolicyApprovalDecisions(
   });
 
   // Not a layout effect: a query shown from the cache cannot be read again
-  // before it has subscribed. `settled` is already false by then.
+  // before it has subscribed. `settled` is already false by then. `readId`: the
+  // start and end of a quick read can come as one change, `loadedAll` all along.
   useEffect(() => {
     if (loadedAll && outdated) void reload();
-  }, [loadedAll, outdated, reload]);
+  }, [loadedAll, outdated, readId, reload]);
 
   const text = (kind: string) => t(`endpointAdmin.policyApproval.error.${kind}`);
 
